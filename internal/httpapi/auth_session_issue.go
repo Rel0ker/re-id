@@ -1,0 +1,47 @@
+package httpapi
+
+import (
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/google/uuid"
+
+	"re-id/internal/config"
+	"re-id/internal/repo"
+)
+
+func sessionTTL(cfg config.Config) time.Duration {
+	s := time.Duration(cfg.SessionTTLHours) * time.Hour
+	if cfg.SessionTTLHours <= 0 {
+		s = 24 * time.Hour
+	}
+	return s
+}
+
+func writeNewSessionJSON(w http.ResponseWriter, cfg config.Config, rp *repo.Repo, r *http.Request, email string, userID uuid.UUID) {
+	sessTTL := sessionTTL(cfg)
+	if err := rp.SetEmailVerified(r.Context(), userID); err != nil {
+		slog.Error("email_verified_update", "err", err.Error())
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal"})
+		return
+	}
+	plain, err := rp.CreateSession(r.Context(), userID, sessTTL)
+	if err != nil {
+		slog.Error("session_create", "err", err.Error())
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal"})
+		return
+	}
+	su, err := rp.SessionUser(r.Context(), plain)
+	orgSlug := ""
+	if err == nil {
+		orgSlug = su.OrgSlug
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":                 true,
+		"email":              email,
+		"org_slug":           orgSlug,
+		"session_token":      plain,
+		"expires_in_seconds": int64(sessTTL.Seconds()),
+	})
+}

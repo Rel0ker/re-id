@@ -1,0 +1,13 @@
+/bin/reid-api
+*.exe
+.env
+.DS_Store
+dist/
+.env.*
+*.pem
+*.key
+*.dump
+*.log
+secrets/
+node_modules/
+.next/
