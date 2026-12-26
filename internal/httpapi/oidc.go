@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"html/template"
 	"math/big"
@@ -70,7 +71,7 @@ func mountOIDC(r chi.Router, cfg config.Config, rp *repo.Repo) {
 		writeJSON(w, 200, map[string]any{"keys": []any{map[string]string{"kty": "RSA", "use": "sig", "alg": "RS256", "kid": p.kid, "n": raw.EncodeToString(k.N.Bytes()), "e": raw.EncodeToString(big.NewInt(int64(k.E)).Bytes())}}})
 	})
 	r.Group(func(r chi.Router) {
-		r.Use(maxBody(65536), func(next http.Handler) http.Handler {
+		r.Use(maxBody(65536), limit(rp), func(next http.Handler) http.Handler {
 			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Cache-Control", "no-store")
 				w.Header().Set("Referrer-Policy", "no-referrer")
@@ -82,6 +83,14 @@ func mountOIDC(r chi.Router, cfg config.Config, rp *repo.Repo) {
 				next.ServeHTTP(w, r)
 			})
 		})
+		r.Post("/oauth/member", p.member)
+		r.Get("/oauth/providers", p.providers)
+		r.Post("/oauth/external/{name}", p.external)
+		r.Get("/oauth/external/{name}/callback", p.external)
+		r.Get("/oauth/security", p.security)
+		r.Post("/oauth/security", p.security)
+		r.Post("/oauth/factor", p.factor)
+		r.Post("/oauth/passkey", p.passkey)
 		r.Get("/oauth/app", p.app)
 		r.Get("/oauth/authorize", p.authorize)
 		r.Post("/oauth/authorize", p.authorize)
@@ -323,4 +332,42 @@ func (p *provider) app(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]any{"name": name, "methods": methods, "theme": theme})
+}
+
+// Manage per-app roles separately from organization administrator privileges.
+func (p *provider) member(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	su, e := p.SessionUser(ctx, cookie(r, "reid_session"))
+	if e != nil || !canManageApplications(su.AccountRole) {
+		fail(w, 403, "forbidden")
+		return
+	}
+	var input struct {
+		App   uuid.UUID
+		Email string
+		Role  string
+	}
+	if json.NewDecoder(r.Body).Decode(&input) != nil || !isEmailSyntaxOK(input.Email) || !slices.Contains([]string{"admin", "platform_admin", "user"}, input.Role) {
+		fail(w, 400, "invalid_member")
+		return
+	}
+	tx, e := p.Pool.Begin(ctx)
+	if e != nil {
+		fail(w, 500, "unavailable")
+		return
+	}
+	defer tx.Rollback(ctx)
+	var uid uuid.UUID
+	e = tx.QueryRow(ctx, `INSERT INTO users(org_id,email) VALUES($1,$2) ON CONFLICT(org_id,email) DO UPDATE SET email=users.email RETURNING id`, su.OrgID, strings.ToLower(input.Email)).Scan(&uid)
+	if e != nil {
+		fail(w, 500, "unavailable")
+		return
+	}
+	tag, e := tx.Exec(ctx, `INSERT INTO application_memberships(user_id,application_id,app_role)
+ SELECT $1,id,$3::app_member_role FROM applications WHERE id=$2 AND org_id=$4 ON CONFLICT(user_id,application_id) DO UPDATE SET app_role=excluded.app_role`, uid, input.App, input.Role, su.OrgID)
+	if e != nil || tag.RowsAffected() != 1 || tx.Commit(ctx) != nil {
+		fail(w, 400, "invalid_app")
+		return
+	}
+	writeJSON(w, 200, map[string]bool{"ok": true})
 }

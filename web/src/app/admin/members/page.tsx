@@ -1,4 +1,5 @@
 "use client";
+import {AppMember} from "@/components/app-member";
 
 import { useEffect, useState } from "react";
 
@@ -66,6 +67,7 @@ export default function AdminMembersPage() {
       <h1 className="text-2xl font-semibold tracking-tight">
         Участники организации
       </h1>
+      <AppMember/>
       <p className="mt-2 text-sm text-zinc-600">
         Список пользователей текущей организации.
       </p>

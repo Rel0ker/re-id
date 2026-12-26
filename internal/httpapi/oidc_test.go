@@ -1,21 +1,25 @@
 package httpapi
 
 import (
+	"bytes"
 	"crypto/rsa"
 	"encoding/json"
 	"github.com/go-chi/chi/v5"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
+	"github.com/pquerna/otp/totp"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"re-id/internal/auth"
 	"re-id/internal/config"
 	"re-id/internal/db"
 	"re-id/internal/repo"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestRedirect(t *testing.T) {
@@ -120,4 +124,97 @@ func TestFlow(t *testing.T) {
 	call("/userinfo", nil, 401)
 	rf.Set("refresh_token", tokens["refresh_token"].(string))
 	call("/oauth/token", rf, 400)
+}
+
+func TestFactorsAndEmail(t *testing.T) {
+	dsn := os.Getenv("REID_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("requires isolated PostgreSQL")
+	}
+	t.Setenv("OIDC_KEY_FILE", "")
+	t.Setenv("MFA_KEY", strings.Repeat("12", 32))
+	ctx := t.Context()
+	pool, e := db.Connect(ctx, dsn)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer pool.Close()
+	if e = db.ApplyMigrations(ctx, pool, "../../migrations"); e != nil {
+		t.Fatal(e)
+	}
+	rp := &repo.Repo{Pool: pool}
+	addr := randomToken() + "@example.org"
+	addr = strings.ToLower(addr)
+	hash, _ := auth.HashPassword("test-password")
+	org, uid, e := rp.CreateOrgAndAdmin(ctx, "QA", uuid.NewString(), addr, hash)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer pool.Exec(ctx, "DELETE FROM organizations WHERE id=$1", org)
+	cfg := config.Config{AllowLocalDev: true, PublicIssuerURL: "http://localhost:3000", AuthEmailSecret: randomToken()}
+	router := chi.NewRouter()
+	Mount(router, cfg, rp)
+	jar := map[string]string{}
+	post := func(path string, data map[string]string, want int) map[string]any {
+		t.Helper()
+		buf, _ := json.Marshal(data)
+		req := httptest.NewRequest("POST", path, bytes.NewReader(buf))
+		req.Header.Set("Origin", cfg.PublicIssuerURL)
+		req.Header.Set("Content-Type", "application/json")
+		for k, v := range jar {
+			req.AddCookie(&http.Cookie{Name: k, Value: v})
+		}
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		if w.Code != want {
+			t.Fatalf("%s got %d want %d", path, w.Code, want)
+		}
+		for _, c := range w.Result().Cookies() {
+			jar[c.Name] = c.Value
+		}
+		var out map[string]any
+		json.Unmarshal(w.Body.Bytes(), &out)
+		return out
+	}
+	login := map[string]string{"email": addr, "password": "test-password"}
+	post("/api/v1/auth/password/login", login, 403)
+	tok, _ := auth.SignEmailLoginToken([]byte(cfg.AuthEmailSecret), addr, org.String(), time.Minute)
+	body := map[string]string{"token": tok}
+	jar["reid_session"] = post("/api/v1/auth/email/verify", body, 200)["session_token"].(string)
+	post("/api/v1/auth/email/verify", body, 400)
+	other, _, e := rp.CreateOrgAndAdmin(ctx, "Other", uuid.NewString(), "other@example.org", hash)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer pool.Exec(ctx, "DELETE FROM organizations WHERE id=$1", other)
+	_, e = pool.Exec(ctx, `INSERT INTO applications(org_id,name,client_id,redirect_uris) VALUES($1,'Other',$2,ARRAY['https://example.org/cb'])`, other, addr)
+	if e != nil {
+		t.Fatal(e)
+	}
+	login["client_id"] = addr
+	post("/api/v1/auth/password/login", login, 401)
+	delete(login, "client_id")
+	post("/oauth/passkey?kind=register&step=start", nil, 200)
+	post("/oauth/passkey?kind=register&step=finish", nil, 403)
+	secret := post("/oauth/factor", map[string]string{"op": "begin"}, 200)["secret"].(string)
+	code, _ := totp.GenerateCode(secret, time.Now())
+	post("/oauth/factor", map[string]string{"op": "enable", "code": code}, 200)
+	delete(jar, "reid_session")
+	out := post("/api/v1/auth/password/login", login, 200)
+	if out["session_token"] != nil {
+		t.Fatal("missing second factor")
+	}
+	jar["reid_otp"] = out["otp_ticket"].(string)
+	post("/oauth/factor", map[string]string{"op": "verify", "code": "invalid"}, 403)
+	_, e = pool.Exec(ctx, "UPDATE users SET totp_step=-1 WHERE id=$1", uid)
+	if e != nil {
+		t.Fatal(e)
+	}
+	jar["reid_otp"] = post("/api/v1/auth/password/login", login, 200)["otp_ticket"].(string)
+	code, _ = totp.GenerateCode(secret, time.Now())
+	post("/oauth/factor", map[string]string{"op": "verify", "code": code}, 200)
+	if jar["reid_session"] == "" {
+		t.Fatal("no session")
+	}
+	post("/oauth/factor", map[string]string{"op": "verify", "code": code}, 400)
 }

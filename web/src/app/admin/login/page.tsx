@@ -1,4 +1,5 @@
 "use client";
+import {External,Passkey} from "@/components/factors";
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
@@ -40,12 +41,14 @@ export default function AdminLoginPage() {
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-zinc-500">
             re-id
           </p>
-          <h1 className="text-2xl font-semibold tracking-tight">Вход в админку</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Вход в ReID</h1>
           <p className="text-sm text-zinc-600">
-            По умолчанию вход через логин и пароль.
+            Управляйте аккаунтом и приложениями.
           </p>
         </div>
 
+        <Passkey/>
+        <External/>
         {methodOrder.map((method) =>
           method === "password" ? (
             <section

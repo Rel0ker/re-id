@@ -6,7 +6,7 @@ services:
       POSTGRES_PASSWORD: reid
       POSTGRES_DB: reid
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - reid_pg:/var/lib/postgresql/data
     healthcheck:
@@ -18,7 +18,7 @@ services:
   redis:
     image: redis:7-alpine
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     volumes:
       - reid_redis:/data
 
@@ -48,8 +48,8 @@ services:
       YANDEX_SMARTCAPTCHA_SERVER_KEY: "${YANDEX_SMARTCAPTCHA_SERVER_KEY:-}"
       YANDEX_SMARTCAPTCHA_CLIENT_KEY: "${YANDEX_SMARTCAPTCHA_CLIENT_KEY:-}"
       YANDEX_SMARTCAPTCHA_TIMEOUT_SECONDS: "${YANDEX_SMARTCAPTCHA_TIMEOUT_SECONDS:-3}"
-      YANDEX_SMARTCAPTCHA_FAIL_OPEN: "${YANDEX_SMARTCAPTCHA_FAIL_OPEN:-true}"
-      PUBLIC_ISSUER_URL: "${PUBLIC_ISSUER_URL:-http://localhost:8080}"
+      YANDEX_SMARTCAPTCHA_FAIL_OPEN: "${YANDEX_SMARTCAPTCHA_FAIL_OPEN:-false}"
+      PUBLIC_ISSUER_URL: "${PUBLIC_ISSUER_URL:-http://localhost:3000}"
       AUTH_ALLOW_LOCALHOST: "${AUTH_ALLOW_LOCALHOST:-true}"
     depends_on:
       postgres:
@@ -57,7 +57,7 @@ services:
       redis:
         condition: service_started
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
 
 volumes:
   reid_pg:

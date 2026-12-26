@@ -41,7 +41,7 @@ func Validate(ctx context.Context, serverSecret, token, userIP string, failOpen 
 	client := &http.Client{Timeout: httpTimeout}
 	resp, err := client.Do(req)
 	if err != nil {
-		slog.Warn("smartcaptcha_http_error", "err", err.Error())
+		slog.Warn("smartcaptcha_http_error")
 		return failOpen
 	}
 	defer resp.Body.Close()
@@ -55,7 +55,6 @@ func Validate(ctx context.Context, serverSecret, token, userIP string, failOpen 
 	if resp.StatusCode != http.StatusOK {
 		slog.Warn("smartcaptcha_bad_status",
 			"code", resp.StatusCode,
-			"body", string(body),
 		)
 		return failOpen
 	}
@@ -65,7 +64,7 @@ func Validate(ctx context.Context, serverSecret, token, userIP string, failOpen 
 		Message string `json:"message"`
 	}
 	if err := json.Unmarshal(body, &out); err != nil {
-		slog.Warn("smartcaptcha_json", "err", err.Error(), "body", string(body))
+		slog.Warn("smartcaptcha_json", "err", err.Error())
 		return failOpen
 	}
 

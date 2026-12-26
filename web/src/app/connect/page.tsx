@@ -1,3 +1,4 @@
+import {External,Passkey} from "@/components/factors";
 import { PasswordLoginForm } from "@/components/password-login-form";
 import { EmailLoginForm } from "@/components/email-login-form";
 import { getReidApiBase } from "@/lib/reid-api";
@@ -15,5 +16,7 @@ export default async function Connect({searchParams}:{searchParams:Promise<{clie
  <h1 className="text-2xl font-bold break-words">Вход в {name}</h1>
  {(all||methods.email_magic_link)&&<EmailLoginForm embedded heading="Войти по почте" description="Для нового адреса создадим аккаунт после подтверждения почты." footer="Откройте ссылку в этом же браузере." extraBody={{client_id:client}}/>}
  {(all||methods.password)&&<details open={!all&&!methods.email_magic_link}><summary className="mb-4 cursor-pointer font-semibold">Войти по паролю</summary><PasswordLoginForm extraBody={{client_id:client}}/></details>}
+ {(all||methods.passkeys)&&<Passkey/>}
+        <External methods={methods}/>
  </section></main>
 }

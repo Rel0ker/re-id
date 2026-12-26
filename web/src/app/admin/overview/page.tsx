@@ -1,4 +1,5 @@
 "use client";
+import {Factors} from "@/components/factors";
 
 import { AdminShell } from "@/components/admin/admin-shell";
 import { useAdminSession } from "@/components/admin/use-admin-session";
@@ -22,7 +23,7 @@ export default function AdminOverviewPage() {
       onSwitchOrg={(orgId) => void switchOrg(orgId)}
       onLogout={() => void logout()}
     >
-      <h1 className="text-2xl font-semibold tracking-tight">Обзор админки</h1>
+      <h1 className="text-2xl font-semibold tracking-tight">Мой аккаунт</h1>
       <p className="mt-2 text-sm text-zinc-600">
         Базовая информация о текущей сессии и организации.
       </p>
@@ -45,6 +46,7 @@ export default function AdminOverviewPage() {
           <dd className="mt-1 font-mono">{me.org_slug}</dd>
         </div>
       </dl>
+      <Factors/>
     </AdminShell>
   );
 }

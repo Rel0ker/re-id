@@ -51,7 +51,7 @@ func handleEmailSend(cfg config.Config, rp *repo.Repo) http.HandlerFunc {
 
 		orgHint := ""
 		if body.Client != "" {
-			if err := rp.Pool.QueryRow(r.Context(), `SELECT org_id::text FROM applications WHERE client_id=$1 AND NOT maintenance_mode AND NOT admins_only_login AND (login_methods='{}' OR login_methods->>'email_magic_link'='true')`, body.Client).Scan(&orgHint); err != nil {
+			if err := rp.Pool.QueryRow(r.Context(), `SELECT org_id::text FROM applications WHERE client_id=$1 AND NOT maintenance_mode AND (NOT admins_only_login OR EXISTS(SELECT FROM application_memberships m JOIN users u ON u.id=m.user_id WHERE m.application_id=applications.id AND m.app_role IN ('admin','platform_admin') AND u.email=$2)) AND (login_methods='{}' OR login_methods->>'email_magic_link'='true')`, body.Client, addr).Scan(&orgHint); err != nil {
 				fail(w, 400, "invalid_client")
 				return
 			}
@@ -227,7 +227,7 @@ func handleEmailVerify(cfg config.Config, rp *repo.Repo) http.HandlerFunc {
 }
 
 func isEmailSyntaxOK(email string) bool {
-	if len(email) < 3 || len(email) > 320 {
+	if strings.ContainsAny(email, "\r\n\t ,;<>") || strings.Count(email, "@") != 1 || len(email) < 3 || len(email) > 320 {
 		return false
 	}
 	at := strings.LastIndexByte(email, '@')

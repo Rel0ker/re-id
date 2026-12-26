@@ -34,6 +34,15 @@ func writeNewSessionJSON(w http.ResponseWriter, cfg config.Config, rp *repo.Repo
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal"})
 		return
 	}
+	ticket, err := needOTP(rp, r, userID, method)
+	if err != nil {
+		fail(w, 503, "unavailable")
+		return
+	}
+	if ticket != "" {
+		writeJSON(w, 200, map[string]any{"ok": true, "otp_ticket": ticket})
+		return
+	}
 	plain, err := rp.CreateSession(r.Context(), userID, sessTTL, method)
 	if err != nil {
 		slog.Error("session_create", "err", err.Error())

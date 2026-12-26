@@ -3,7 +3,6 @@ package httpapi
 import (
 	"encoding/json"
 	"net/http"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -12,7 +11,11 @@ import (
 )
 
 func Mount(r chi.Router, cfg config.Config, rp *repo.Repo) {
-	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) {
+	r.Get("/healthz", func(w http.ResponseWriter, wr *http.Request) {
+		if err := rp.Pool.Ping(wr.Context()); err != nil {
+			fail(w, 503, "unavailable")
+			return
+		}
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"status":"ok"}`))
 	})
@@ -21,7 +24,7 @@ func Mount(r chi.Router, cfg config.Config, rp *repo.Repo) {
 
 	r.Route("/api/v1", func(api chi.Router) {
 		api.Use(maxBody(1 << 16))
-		api.Use(authRateLimit(30, time.Minute))
+		api.Use(limit(rp))
 		api.Get("/public/bootstrap", handlePublicBootstrap(cfg))
 		api.Post("/register", handleRegister(cfg, rp))
 		api.Post("/auth/email/send", handleEmailSend(cfg, rp))

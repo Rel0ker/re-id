@@ -1879,14 +1879,14 @@ export default function AdminAppsPage() {
 
           <details className="mt-3 rounded-lg border border-emerald-200 bg-white p-2">
             <summary className="cursor-pointer text-sm font-semibold text-emerald-900">
-              Пример URL авторизации (для теста)
+              Шаблон URL авторизации · создайте state, nonce и PKCE на сервере
             </summary>
             <pre className="mt-2 overflow-x-auto rounded bg-emerald-50 p-2 text-[11px] text-emerald-950">
 {`GET ${appOrigin}/oauth/authorize?response_type=code&client_id=${encodeURIComponent(
                 createdGuide.clientId || "YOUR_CLIENT_ID",
               )}&redirect_uri=${encodeURIComponent(
                 createdGuide.redirectUri || "https://app.example.com/callback",
-              )}&scope=openid+profile+email&state=abc123`}
+              )}&scope=openid+profile+email&state=STATE&nonce=NONCE&code_challenge_method=S256&code_challenge=CHALLENGE`}
             </pre>
           </details>
           <details className="mt-3 rounded-lg border border-emerald-200 bg-white p-2">

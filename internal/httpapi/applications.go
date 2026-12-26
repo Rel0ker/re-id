@@ -123,6 +123,10 @@ func handleCreateApplication(rp *repo.Repo) http.HandlerFunc {
 		for _, u := range body.RedirectURIs {
 			v := strings.TrimSpace(u)
 			if v != "" {
+				if !redirectOK(v) {
+					fail(w, 400, "invalid_redirect_uri")
+					return
+				}
 				uris = append(uris, v)
 			}
 		}
@@ -130,6 +134,10 @@ func handleCreateApplication(rp *repo.Repo) http.HandlerFunc {
 		for _, u := range body.PostLogoutRedirectURIs {
 			v := strings.TrimSpace(u)
 			if v != "" {
+				if !redirectOK(v) {
+					fail(w, 400, "invalid_redirect_uri")
+					return
+				}
 				postLogoutURIs = append(postLogoutURIs, v)
 			}
 		}
@@ -236,6 +244,10 @@ func handleUpdateApplication(rp *repo.Repo) http.HandlerFunc {
 		for _, u := range body.RedirectURIs {
 			v := strings.TrimSpace(u)
 			if v != "" {
+				if !redirectOK(v) {
+					fail(w, 400, "invalid_redirect_uri")
+					return
+				}
 				uris = append(uris, v)
 			}
 		}
@@ -243,6 +255,10 @@ func handleUpdateApplication(rp *repo.Repo) http.HandlerFunc {
 		for _, u := range body.PostLogoutRedirectURIs {
 			v := strings.TrimSpace(u)
 			if v != "" {
+				if !redirectOK(v) {
+					fail(w, 400, "invalid_redirect_uri")
+					return
+				}
 				postLogoutURIs = append(postLogoutURIs, v)
 			}
 		}

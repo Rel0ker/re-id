@@ -2,70 +2,56 @@ package httpapi
 
 import (
 	"net/http"
+	"net/netip"
+	"re-id/internal/repo"
 	"strings"
-	"sync"
-	"time"
 )
 
-type rateState struct {
-	count int
-	reset time.Time
-}
-
-type simpleLimiter struct {
-	mu    sync.Mutex
-	store map[string]rateState
-}
-
-func newSimpleLimiter() *simpleLimiter {
-	return &simpleLimiter{
-		store: make(map[string]rateState),
-	}
-}
-
-func (l *simpleLimiter) allow(key string, max int, window time.Duration) bool {
-	now := time.Now()
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	st, ok := l.store[key]
-	if !ok || now.After(st.reset) {
-		l.store[key] = rateState{
-			count: 1,
-			reset: now.Add(window),
-		}
-		return true
-	}
-	if st.count >= max {
-		return false
-	}
-	st.count++
-	l.store[key] = st
-	return true
-}
-
-var authLimiter = newSimpleLimiter()
-
-func authRateLimit(maxPerIP int, perIPWindow time.Duration) func(http.Handler) http.Handler {
+// Buckets are shared by all API replicas. Only the trusted proxy may set the client IP.
+func limit(rp *repo.Repo) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.Method != http.MethodPost {
+			if r.Method != "POST" {
 				next.ServeHTTP(w, r)
 				return
 			}
-			p := strings.TrimSpace(r.URL.Path)
-			if p == "/api/v1/auth/password/login" ||
-				p == "/api/v1/auth/email/send" ||
-				p == "/api/v1/auth/email/verify" ||
-				p == "/api/v1/auth/email/choose-org" {
-				ip := ClientIP(r)
-				if ip == "" {
-					ip = "unknown"
-				}
-				key := p + "|" + ip
-				if !authLimiter.allow(key, maxPerIP, perIPWindow) {
-					writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "rate_limited"})
-					return
-				}
+			ip, e := netip.ParseAddr(ClientIP(r))
+			if e != nil {
+				fail(w, 400, "invalid_ip")
+				return
+			}
+			key := r.URL.Path
+			if strings.HasPrefix(key, "/oauth/external/") {
+				key = "/oauth/external"
+			}
+			max := 60
+			switch key {
+			case "/api/v1/register", "/api/v1/auth/email/send":
+				max = 8
+			case "/api/v1/auth/password/login", "/oauth/factor":
+				max = 20
+			case "/oauth/token", "/userinfo":
+				max = 600
+			}
+			var count int
+			var blocked bool
+			err := rp.Pool.QueryRow(r.Context(), `WITH updated AS (
+ INSERT INTO rate_limit_buckets(bucket_key,window_start,count) VALUES($1,date_trunc('minute',now()),1)
+ ON CONFLICT(bucket_key) DO UPDATE SET window_start=excluded.window_start,
+ count=CASE WHEN rate_limit_buckets.window_start=excluded.window_start THEN rate_limit_buckets.count+1 ELSE 1 END RETURNING count)
+ SELECT count,EXISTS(SELECT FROM ip_blocklist WHERE $2::inet <<= cidr) FROM updated`, digest(ip.String()+"|"+key), ip.String()).Scan(&count, &blocked)
+			if err != nil {
+				fail(w, 503, "unavailable")
+				return
+			}
+			if blocked {
+				fail(w, 403, "forbidden")
+				return
+			}
+			if count > max {
+				w.Header().Set("Retry-After", "60")
+				fail(w, 429, "rate_limited")
+				return
 			}
 			next.ServeHTTP(w, r)
 		})
