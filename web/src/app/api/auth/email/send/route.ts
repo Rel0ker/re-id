@@ -31,6 +31,7 @@ export async function POST(req: NextRequest) {
 
   const body = JSON.stringify({
     email: bodyObj.email,
+    client_id: bodyObj.client_id,
     smart_token: bodyObj.smart_token,
     captcha_token: bodyObj.captcha_token,
   });

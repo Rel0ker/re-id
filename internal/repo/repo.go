@@ -153,7 +153,7 @@ func hashSessionToken(plain string) string {
 	return hex.EncodeToString(h[:])
 }
 
-func (r *Repo) CreateSession(ctx context.Context, userID uuid.UUID, ttl time.Duration) (plainToken string, err error) {
+func (r *Repo) CreateSession(ctx context.Context, userID uuid.UUID, ttl time.Duration, method string) (plainToken string, err error) {
 	raw := uuid.New().String() + uuid.New().String()
 	plainToken = strings.ReplaceAll(raw, "-", "")
 	if len(plainToken) > 64 {
@@ -162,8 +162,8 @@ func (r *Repo) CreateSession(ctx context.Context, userID uuid.UUID, ttl time.Dur
 	th := hashSessionToken(plainToken)
 	exp := time.Now().Add(ttl)
 	_, err = r.Pool.Exec(ctx,
-		`INSERT INTO sessions (user_id, token_hash, expires_at) VALUES ($1, $2, $3)`,
-		userID, th, exp,
+		`INSERT INTO sessions (user_id, token_hash, expires_at, method) VALUES ($1, $2, $3, $4)`,
+		userID, th, exp, method,
 	)
 	if err != nil {
 		return "", err

@@ -18,6 +18,7 @@ func handlePasswordLogin(cfg config.Config, rp *repo.Repo) http.HandlerFunc {
 			return
 		}
 		var body struct {
+			Client   string `json:"client_id"`
 			Email    string `json:"email"`
 			Password string `json:"password"`
 		}
@@ -47,6 +48,12 @@ func handlePasswordLogin(cfg config.Config, rp *repo.Repo) http.HandlerFunc {
 		for i := range accounts {
 			if strings.TrimSpace(accounts[i].PasswordHash) == "" {
 				continue
+			}
+			if body.Client != "" {
+				var ok bool
+				if rp.Pool.QueryRow(r.Context(), `SELECT EXISTS(SELECT FROM applications a JOIN users u ON a.org_id=u.org_id WHERE u.id=$1 AND a.client_id=$2)`, accounts[i].UserID, body.Client).Scan(&ok) != nil || !ok {
+					continue
+				}
 			}
 			if auth.VerifyPassword(accounts[i].PasswordHash, password) {
 				matched = &accounts[i]

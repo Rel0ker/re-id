@@ -1,0 +1,40 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Кекс · Мой кот</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f9f6ec;color:#2d241e;font:16px/1.5 system-ui;text-align:center}main{max-width:470px;margin:5vh auto;padding:24px}header{display:flex;justify-content:space-between;font-weight:800;align-items:center}small{font-size:13px;font-weight:500}section{margin:24px auto;background:#ffe49e;border-radius:38px;padding:24px 20px 30px;box-shadow:0 6px #ebce86}svg{width:85%;max-width:280px}h1{font-size:40px;line-height:1.04;letter-spacing:-2px;margin:4px}p{margin:14px auto 22px;max-width:305px}a,button{display:block;width:100%;border:0;border-radius:18px;padding:16px;font:700 17px system-ui;cursor:pointer;background:#2d241e;color:white;text-decoration:none}a:hover,button:hover{background:#533726}footer{overflow-wrap:anywhere;font-size:14px}form button{background:none;color:#584335;text-decoration:underline;font-size:14px}form button:hover{background:#efe8d7}[hidden]{display:none}
+</style>
+<main><header>КЕКС ✳<small>Демо ReID</small></header>
+<section>
+<svg viewBox="0 0 280 230" role="img" aria-label="Рыжий кот Кекс">
+<ellipse cx="142" cy="205" rx="108" ry="12" fill="#edc16d"/>
+<g stroke="#40261d" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" fill="#ff914a">
+<path d="M56 178C16 149 15 215 107 199M71 196Q42 124 105 109H175Q221 137 207 196Z"/>
+<path d="M42 96L53 24Q56 16 65 21L106 48Q139 39 173 48L217 21Q225 19 226 27L237 96C258 188 28 188 42 96Z"/>
+<path d="M123 49L127 66M142 47V71M162 49L157 65" stroke="#bd502d" stroke-width="9"/>
+<path d="M72 196Q74 166 112 181Q126 188 119 201H73ZM162 201Q155 177 182 178Q207 178 207 201Z" fill="#fff6dd"/>
+<path d="M120 120Q130 131 140 118Q149 131 160 120M136 113H144L140 118Z" fill="#40261d"/>
+<path d="M61 112L22 106M62 123L23 131M219 112L258 106M219 123L257 131"/>
+</g><g fill="#40261d"><ellipse cx="96" cy="100" rx="8" ry="12"/><ellipse cx="184" cy="100" rx="8" ry="12"/></g>
+<g fill="#fa6649"><ellipse cx="88" cy="121" rx="12" ry="6"/><ellipse cx="192" cy="121" rx="12" ry="6"/></g></svg>
+<h1>Это Кекс</h1><p>Войди через ReID, чтобы покормить кота. Кекс запомнит, сколько рыбок ты ему дал.</p>
+<a href="/login">Войти через ReID</a><button id="fish" hidden>Дать рыбку</button></section>
+<footer></footer><form action="/logout" method="post" hidden><button>Выйти</button></form></main>
+<script>
+const $=s=>document.querySelector(s)
+async function refresh(feed=false){
+ $('#fish').disabled=true
+ try{
+ const u=await (await fetch(feed?'/feed':'/me',{method:feed?'POST':'GET'})).json()
+ $('a').hidden=!!u.email
+ $('form').hidden=$('#fish').hidden=!u.email
+ $('footer').textContent=u.email||''
+ if(u.email){
+ $('h1').textContent=u.fish?'Мур-р-р!':'Кекс голоден'
+ $('p').textContent='Рыбок съедено: '+u.fish
+ if(feed&&!matchMedia('(prefers-reduced-motion: reduce)').matches)$('svg').animate([{transform:'translateY(0)'},{transform:'translateY(-13px) rotate(4deg)'},{transform:'translateY(0)'}],350)
+ }else if(location.search||feed)$('p').textContent='Войди ещё раз, чтобы продолжить.'
+ }catch{$('p').textContent='Нет связи с сервером. Обнови страницу.'}finally{$('#fish').disabled=false}
+}
+$('#fish').onclick=()=>refresh(true)
+refresh()
+</script></html>

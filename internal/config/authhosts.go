@@ -8,7 +8,7 @@ var AuthHosts = map[string]struct{}{
 }
 
 // CanonicalIssuerURL — стабильный issuer по умолчанию (основной домен).
-const CanonicalIssuerURL = "https://id.re-l.ru"
+const CanonicalIssuerURL = "https://id-re.ru"
 
 // IsProdAuthHost сообщает, входит ли хост (без порта) в список прод-доменов.
 func IsProdAuthHost(host string) bool {

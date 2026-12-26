@@ -65,6 +65,10 @@ func handleChooseOrg(cfg config.Config, rp *repo.Repo) http.HandlerFunc {
 			return
 		}
 
+		if !once(rp, r, choiceTok) {
+			fail(w, 400, "invalid_choice_token")
+			return
+		}
 		writeNewSessionJSON(w, cfg, rp, r, email, userID)
 	}
 }
@@ -114,7 +118,7 @@ func handleSwitchOrg(cfg config.Config, rp *repo.Repo) http.HandlerFunc {
 			return
 		}
 
-		userID, _, err := rp.UserByOrgEmail(r.Context(), targetOrg, su.Email)
+		userID, verified, err := rp.UserByOrgEmail(r.Context(), targetOrg, su.Email)
 		if err != nil {
 			if err == repo.ErrNotFound {
 				writeJSON(w, http.StatusForbidden, map[string]string{"error": "org_not_member"})
@@ -125,9 +129,9 @@ func handleSwitchOrg(cfg config.Config, rp *repo.Repo) http.HandlerFunc {
 		}
 
 		sessTTL := sessionTTL(cfg)
-		if err := rp.SetEmailVerified(r.Context(), userID); err != nil {
-			slog.Error("email_verified_update", "err", err.Error())
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal"})
+		var allowed bool
+		if err := rp.Pool.QueryRow(r.Context(), `SELECT u.email_verified AND s.method='email_magic_link' AND t.totp_secret_enc IS NULL FROM sessions s JOIN users u ON u.id=s.user_id JOIN users t ON t.id=$2 WHERE s.token_hash=$1`, digest(tok), userID).Scan(&allowed); err != nil || !verified || !allowed {
+			fail(w, 403, "reauthenticate")
 			return
 		}
 		if err := rp.RevokeSession(r.Context(), tok); err != nil && err != repo.ErrNotFound {
@@ -136,7 +140,7 @@ func handleSwitchOrg(cfg config.Config, rp *repo.Repo) http.HandlerFunc {
 			return
 		}
 
-		plain, err := rp.CreateSession(r.Context(), userID, sessTTL)
+		plain, err := rp.CreateSession(r.Context(), userID, sessTTL, "email_magic_link")
 		if err != nil {
 			slog.Error("session_create", "err", err.Error())
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal"})

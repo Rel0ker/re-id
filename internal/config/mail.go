@@ -35,19 +35,19 @@ type MailSettings struct {
 func loadMail() MailSettings {
 	ttl := getenvInt("MAIL_MAGIC_LINK_TTL_MINUTES", 15)
 	return MailSettings{
-		Provider:         strings.ToLower(strings.TrimSpace(getenv("MAIL_PROVIDER", "console"))),
-		PublicWebURL:     trimSlash(getenv("MAIL_PUBLIC_WEB_URL", "")),
-		SMTPHost:         getenv("SMTP_HOST", ""),
-		SMTPPort:         getenv("SMTP_PORT", "587"),
+		Provider:              strings.ToLower(strings.TrimSpace(getenv("MAIL_PROVIDER", "console"))),
+		PublicWebURL:          trimSlash(getenv("MAIL_PUBLIC_WEB_URL", "")),
+		SMTPHost:              getenv("SMTP_HOST", ""),
+		SMTPPort:              getenv("SMTP_PORT", "587"),
 		SMTPUser:              getenv("SMTP_USER", ""),
 		SMTPPassword:          getenv("SMTP_PASSWORD", ""),
 		TLSInsecureSkipVerify: getenvBool("SMTP_TLS_INSECURE_SKIP_VERIFY", false),
 		FromAddress:           getenv("MAIL_FROM_ADDRESS", ""),
-		FromName:         getenv("MAIL_FROM_NAME", "re-id"),
-		ReplyTo:          getenv("MAIL_REPLY_TO", ""),
-		MagicTTLMinutes:  ttl,
-		MagicLinkSubject: getenv("MAIL_MAGIC_LINK_SUBJECT", ""),
-		DebugLogLink:     getenvBool("MAIL_DEBUG_LOG_LINK", false),
+		FromName:              getenv("MAIL_FROM_NAME", "re-id"),
+		ReplyTo:               getenv("MAIL_REPLY_TO", ""),
+		MagicTTLMinutes:       ttl,
+		MagicLinkSubject:      getenv("MAIL_MAGIC_LINK_SUBJECT", ""),
+		DebugLogLink:          getenvBool("MAIL_DEBUG_LOG_LINK", false),
 	}
 }
 

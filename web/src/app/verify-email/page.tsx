@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 
 const verifyErrRu: Record<string, string> = {
   token_expired: "Срок ссылки истёк. Запросите новую.",
@@ -21,7 +21,6 @@ const chooseErrRu: Record<string, string> = {
 type OrgRow = { org_id: string; org_slug: string; org_name: string };
 
 function VerifyInner() {
-  const router = useRouter();
   const params = useSearchParams();
   const token = params.get("token");
 
@@ -75,7 +74,7 @@ function VerifyInner() {
           return;
         }
 
-        router.replace("/admin/overview");
+        window.location.assign("/resume");
       } catch {
         if (!cancelled) {
           setPhase("bad");
@@ -83,11 +82,11 @@ function VerifyInner() {
         }
       }
     }
-    void run();
+    const timer = setTimeout(run, 0);
     return () => {
-      cancelled = true;
+      clearTimeout(timer); cancelled = true;
     };
-  }, [token, router]);
+  }, [token]);
 
   async function chooseOrg(orgId: string) {
     if (!choiceToken) return;
@@ -117,7 +116,7 @@ function VerifyInner() {
         setPickBusy(null);
         return;
       }
-      router.replace("/admin/overview");
+      window.location.assign("/resume");
     } catch {
       setDetail("Не удалось войти в выбранную организацию.");
       setPickBusy(null);

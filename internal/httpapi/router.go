@@ -17,18 +17,7 @@ func Mount(r chi.Router, cfg config.Config, rp *repo.Repo) {
 		_, _ = w.Write([]byte(`{"status":"ok"}`))
 	})
 
-	r.Route("/.well-known", func(well chi.Router) {
-		well.Get("/openid-configuration", discovery(cfg))
-		well.Get("/jwks.json", jwksPlaceholder)
-	})
-
-	r.Route("/oauth", func(oauth chi.Router) {
-		oauth.Get("/authorize", notImplemented("authorization_endpoint"))
-		oauth.Post("/token", notImplemented("token_endpoint"))
-		oauth.Get("/logout", notImplemented("end_session"))
-	})
-
-	r.Get("/userinfo", notImplemented("userinfo_endpoint"))
+	mountOIDC(r, cfg, rp)
 
 	r.Route("/api/v1", func(api chi.Router) {
 		api.Use(maxBody(1 << 16))
@@ -68,7 +57,7 @@ func discovery(cfg config.Config) http.HandlerFunc {
 	}
 
 	return func(w http.ResponseWriter, r *http.Request) {
-		base := config.EffectiveIssuerURL(r, cfg)
+		base := cfg.PublicIssuerURL
 		docJSON := doc{
 			Issuer:                            base,
 			AuthorizationEndpoint:             base + "/oauth/authorize",
@@ -78,9 +67,9 @@ func discovery(cfg config.Config) http.HandlerFunc {
 			EndSessionEndpoint:                base + "/oauth/logout",
 			ResponseTypesSupported:            []string{"code"},
 			SubjectTypesSupported:             []string{"public"},
-			IDTokenSigningAlgValuesSupported:  []string{"RS256", "ES256"},
+			IDTokenSigningAlgValuesSupported:  []string{"RS256"},
 			ScopesSupported:                   []string{"openid", "profile", "email", "offline_access"},
-			TokenEndpointAuthMethodsSupported: []string{"client_secret_basic", "client_secret_post", "none"},
+			TokenEndpointAuthMethodsSupported: []string{"client_secret_basic", "client_secret_post"},
 			CodeChallengeMethodsSupported:     []string{"S256"},
 			GrantTypesSupported:               []string{"authorization_code", "refresh_token"},
 		}
@@ -89,21 +78,5 @@ func discovery(cfg config.Config) http.HandlerFunc {
 		enc := json.NewEncoder(w)
 		enc.SetEscapeHTML(false)
 		_ = enc.Encode(docJSON)
-	}
-}
-
-func jwksPlaceholder(w http.ResponseWriter, _ *http.Request) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	_, _ = w.Write([]byte(`{"keys":[]}`))
-}
-
-func notImplemented(name string) http.HandlerFunc {
-	return func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.WriteHeader(http.StatusNotImplemented)
-		_ = json.NewEncoder(w).Encode(map[string]string{
-			"error":  "not_implemented",
-			"detail": name,
-		})
 	}
 }

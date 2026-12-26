@@ -21,12 +21,20 @@ func sessionTTL(cfg config.Config) time.Duration {
 
 func writeNewSessionJSON(w http.ResponseWriter, cfg config.Config, rp *repo.Repo, r *http.Request, email string, userID uuid.UUID) {
 	sessTTL := sessionTTL(cfg)
-	if err := rp.SetEmailVerified(r.Context(), userID); err != nil {
+	method := "email_magic_link"
+	if r.URL.Path == "/api/v1/auth/password/login" {
+		method = "password"
+		var verified bool
+		if rp.Pool.QueryRow(r.Context(), `SELECT email_verified FROM users WHERE id=$1`, userID).Scan(&verified) != nil || !verified {
+			fail(w, 403, "verify_email")
+			return
+		}
+	} else if err := rp.SetEmailVerified(r.Context(), userID); err != nil {
 		slog.Error("email_verified_update", "err", err.Error())
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal"})
 		return
 	}
-	plain, err := rp.CreateSession(r.Context(), userID, sessTTL)
+	plain, err := rp.CreateSession(r.Context(), userID, sessTTL, method)
 	if err != nil {
 		slog.Error("session_create", "err", err.Error())
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal"})

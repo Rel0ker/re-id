@@ -4,6 +4,7 @@ import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 
 const errorLabels: Record<string, string> = {
+  verify_email: "Сначала подтвердите почту через ссылку из письма.",
   invalid_credentials: "Неверные email или пароль.",
   choose_org_required:
     "Найдено несколько организаций с этим email и паролем. Используйте magic-link для выбора организации.",
@@ -67,7 +68,7 @@ export function PasswordLoginForm({
       onSuccessPayload?.(okData);
       onSuccess?.();
       if (redirectTo) {
-        router.replace(redirectTo);
+        if (redirectTo === "/admin/overview") window.location.assign("/resume"); else router.replace(redirectTo);
       }
     } catch (err) {
       setStatus("error");

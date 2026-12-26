@@ -30,6 +30,7 @@ func handleEmailSend(cfg config.Config, rp *repo.Repo) http.HandlerFunc {
 
 		var body struct {
 			Email      string `json:"email"`
+			Client     string `json:"client_id"`
 			SmartToken string `json:"smart_token"`
 			CaptchaTok string `json:"captcha_token"`
 		}
@@ -48,22 +49,29 @@ func handleEmailSend(cfg config.Config, rp *repo.Repo) http.HandlerFunc {
 			return
 		}
 
-		memberships, err := rp.MembershipsByEmail(r.Context(), addr)
-		if err != nil {
-			slog.Error("memberships_by_email", "err", err.Error())
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal"})
-			return
-		}
-		if len(memberships) == 0 {
-			writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
-			return
-		}
-
 		orgHint := ""
-		if len(memberships) == 1 {
-			orgHint = memberships[0].OrgID.String()
-		}
+		if body.Client != "" {
+			if err := rp.Pool.QueryRow(r.Context(), `SELECT org_id::text FROM applications WHERE client_id=$1 AND NOT maintenance_mode AND NOT admins_only_login AND (login_methods='{}' OR login_methods->>'email_magic_link'='true')`, body.Client).Scan(&orgHint); err != nil {
+				fail(w, 400, "invalid_client")
+				return
+			}
+		} else {
+			memberships, err := rp.MembershipsByEmail(r.Context(), addr)
+			if err != nil {
+				slog.Error("memberships_by_email", "err", err.Error())
+				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal"})
+				return
+			}
+			if len(memberships) == 0 {
+				writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+				return
+			}
 
+			if len(memberships) == 1 {
+				orgHint = memberships[0].OrgID.String()
+			}
+
+		}
 		ttl := time.Duration(cfg.Mail.MagicTTLMinutes) * time.Minute
 		if ttl <= 0 {
 			ttl = 15 * time.Minute
@@ -146,6 +154,10 @@ func handleEmailVerify(cfg config.Config, rp *repo.Repo) http.HandlerFunc {
 			return
 		}
 
+		if !once(rp, r, token) {
+			fail(w, 400, "invalid_token")
+			return
+		}
 		if orgIDStr != "" {
 			orgID, err := uuid.Parse(orgIDStr)
 			if err != nil {
@@ -153,6 +165,9 @@ func handleEmailVerify(cfg config.Config, rp *repo.Repo) http.HandlerFunc {
 				return
 			}
 			userID, _, err := rp.UserByOrgEmail(r.Context(), orgID, email)
+			if err == repo.ErrNotFound {
+				err = rp.Pool.QueryRow(r.Context(), `INSERT INTO users(org_id,email,email_verified) VALUES($1,$2,true) RETURNING id`, orgID, email).Scan(&userID)
+			}
 			if err != nil {
 				if err == repo.ErrNotFound {
 					writeJSON(w, http.StatusBadRequest, map[string]string{"error": "unknown_user"})
@@ -201,11 +216,11 @@ func handleEmailVerify(cfg config.Config, rp *repo.Repo) http.HandlerFunc {
 		}
 
 		writeJSON(w, http.StatusOK, map[string]any{
-			"ok":                         true,
-			"choose_organization":        true,
-			"email":                      email,
-			"organizations":              orgs,
-			"choice_token":               choiceTok,
+			"ok":                        true,
+			"choose_organization":       true,
+			"email":                     email,
+			"organizations":             orgs,
+			"choice_token":              choiceTok,
 			"choice_expires_in_seconds": int64(magicTTL.Seconds()),
 		})
 	}
