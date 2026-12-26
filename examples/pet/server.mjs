@@ -11,6 +11,7 @@ db.exec('CREATE TABLE IF NOT EXISTS pets (subject TEXT PRIMARY KEY, fish INTEGER
 const random=()=>randomBytes(32).toString('base64url')
 const sessions=new Map()
 setInterval(()=>{for(const [k,v] of sessions)if(v.exp<Date.now())sessions.delete(k)},60000).unref()
+const home=new URL(PET_URL).pathname.replace(/\/$/,'')+'/'
 const redirect_uri=PET_URL+'/callback'
 const go=(res,target)=>{res.writeHead(303,{Location:target});res.end()}
 async function request(path,init){
@@ -29,10 +30,10 @@ http.createServer(async(req,res)=>{
   sessions.delete(id)
   const key=random()
   if(age)sessions.set(key,{...data,exp:Date.now()+age*1000})
-  res.setHeader('Set-Cookie','pet='+key+'; Path=/; HttpOnly; SameSite=Lax; Max-Age='+age+(PET_URL.startsWith('https:')?'; Secure':''))
+  res.setHeader('Set-Cookie','pet='+key+'; Path='+home+'; HttpOnly; SameSite=Lax; Max-Age='+age+(PET_URL.startsWith('https:')?'; Secure':''))
  }
  try{
-  if(req.method==='POST'&&req.headers.origin!==PET_URL){res.writeHead(403);return res.end()}
+  if(req.method==='POST'&&req.headers.origin!==new URL(PET_URL).origin){res.writeHead(403);return res.end()}
   if(pathname==='/'){res.setHeader('Content-Type','text/html; charset=utf-8');return res.end(page)}
   if(pathname==='/login'){
    const state=random(),verifier=random()
@@ -42,11 +43,11 @@ http.createServer(async(req,res)=>{
   if(pathname==='/callback'){
    if(!session?.state||session.exp<Date.now()||session.state!==q.get('state')||q.get('iss')!==ISSUER)throw Error('state')
    sessions.delete(id)
-   if(!q.get('code'))return go(res,'/')
+   if(!q.get('code'))return go(res,home)
    const tokens=await request('/oauth/token',{method:'POST',body:new URLSearchParams({grant_type:'authorization_code',code:q.get('code'),code_verifier:session.verifier,redirect_uri,client_id:CLIENT_ID,client_secret:CLIENT_SECRET})})
    if(!tokens.access_token)throw Error('token')
    save({access:tokens.access_token},tokens.expires_in)
-   return go(res,'/')
+   return go(res,home)
   }
   if(pathname==='/logout'&&req.method==='POST'){save({},0);return go(res,ISSUER+'/oauth/logout')}
   if(pathname==='/me'||(pathname==='/feed'&&req.method==='POST')){
@@ -59,5 +60,5 @@ http.createServer(async(req,res)=>{
    return res.end(JSON.stringify({email:user.email,fish:db.prepare('SELECT fish FROM pets WHERE subject=?').get(key)?.fish||0}))
   }
   res.writeHead(404);res.end()
- }catch{save({},0);if(pathname==='/callback')return go(res,'/?error=1');res.writeHead(401);res.end('{}')}
+ }catch{save({},0);if(pathname==='/callback')return go(res,home+'?error=1');res.writeHead(401);res.end('{}')}
 }).listen(Number(PORT),process.env.BIND||'127.0.0.1')

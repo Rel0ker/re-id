@@ -59,7 +59,7 @@ func handleRegister(cfg config.Config, rp *repo.Repo) http.HandlerFunc {
 			return
 		}
 		password := strings.TrimSpace(body.Password)
-		if len(password) < 8 || len(password) > 128 {
+		if len(password) < 8 || len(password) > 72 {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_password"})
 			return
 		}

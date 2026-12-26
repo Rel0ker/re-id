@@ -16,7 +16,7 @@ func AllowedHost(cfg config.Config) func(http.Handler) http.Handler {
 				return
 			}
 			host := config.HostWithoutPort(r.Host)
-			if config.IsProdAuthHost(host) {
+			if config.IsProdAuthHost(host) || host == "reid-api" {
 				next.ServeHTTP(w, r)
 				return
 			}

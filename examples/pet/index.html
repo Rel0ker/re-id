@@ -17,14 +17,14 @@
 </g><g fill="#40261d"><ellipse cx="96" cy="100" rx="8" ry="12"/><ellipse cx="184" cy="100" rx="8" ry="12"/></g>
 <g fill="#fa6649"><ellipse cx="88" cy="121" rx="12" ry="6"/><ellipse cx="192" cy="121" rx="12" ry="6"/></g></svg>
 <h1>Это Кекс</h1><p>Войди через ReID, чтобы покормить кота. Кекс запомнит, сколько рыбок ты ему дал.</p>
-<a href="/login">Войти через ReID</a><button id="fish" hidden>Дать рыбку</button></section>
-<footer></footer><form action="/logout" method="post" hidden><button>Выйти</button></form></main>
+<a href="login">Войти через ReID</a><button id="fish" hidden>Дать рыбку</button></section>
+<footer></footer><form action="logout" method="post" hidden><button>Выйти</button></form></main>
 <script>
 const $=s=>document.querySelector(s)
 async function refresh(feed=false){
  $('#fish').disabled=true
  try{
- const u=await (await fetch(feed?'/feed':'/me',{method:feed?'POST':'GET'})).json()
+ const u=await (await fetch(feed?'feed':'me',{method:feed?'POST':'GET'})).json()
  $('a').hidden=!!u.email
  $('form').hidden=$('#fish').hidden=!u.email
  $('footer').textContent=u.email||''
