@@ -218,3 +218,14 @@ func TestFactorsAndEmail(t *testing.T) {
 	}
 	post("/oauth/factor", map[string]string{"op": "verify", "code": code}, 400)
 }
+
+func TestBrowserFormOrigin(t *testing.T) {
+	t.Setenv("OIDC_KEY_FILE", "")
+	router := chi.NewRouter()
+	Mount(router, config.Config{AllowLocalDev: true, PublicIssuerURL: "http://localhost:3000"}, &repo.Repo{})
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest("GET", "/oauth/logout", nil))
+	if w.Code != 200 || w.Header().Get("Referrer-Policy") != "strict-origin" {
+		t.Fatal("native form POST must preserve Origin without exposing query parameters")
+	}
+}

@@ -74,7 +74,7 @@ func mountOIDC(r chi.Router, cfg config.Config, rp *repo.Repo) {
 		r.Use(maxBody(65536), limit(rp), func(next http.Handler) http.Handler {
 			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Cache-Control", "no-store")
-				w.Header().Set("Referrer-Policy", "no-referrer")
+				w.Header().Set("Referrer-Policy", "strict-origin")
 				w.Header().Set("X-Frame-Options", "DENY")
 				if r.Method == "POST" && r.URL.Path != "/oauth/token" && r.URL.Path != "/userinfo" && r.Header.Get("Origin") != cfg.PublicIssuerURL {
 					fail(w, 403, "invalid_origin")
