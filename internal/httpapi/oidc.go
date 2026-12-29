@@ -90,6 +90,7 @@ func mountOIDC(r chi.Router, cfg config.Config, rp *repo.Repo) {
 		r.Get("/oauth/security", p.security)
 		r.Post("/oauth/security", p.security)
 		r.Post("/oauth/factor", p.factor)
+		r.Get("/oauth/factor/options", p.factorOptions)
 		r.Post("/oauth/passkey", p.passkey)
 		r.Get("/oauth/app", p.app)
 		r.Get("/oauth/accounts", p.accounts)

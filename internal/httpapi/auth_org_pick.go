@@ -130,7 +130,7 @@ func handleSwitchOrg(cfg config.Config, rp *repo.Repo) http.HandlerFunc {
 
 		sessTTL := sessionTTL(cfg)
 		var allowed bool
-		if err := rp.Pool.QueryRow(r.Context(), `SELECT u.email_verified AND s.method='email_magic_link' AND t.totp_secret_enc IS NULL FROM sessions s JOIN users u ON u.id=s.user_id JOIN users t ON t.id=$2 WHERE s.token_hash=$1`, digest(tok), userID).Scan(&allowed); err != nil || !verified || !allowed {
+		if err := rp.Pool.QueryRow(r.Context(), `SELECT u.email_verified AND s.method='email_magic_link' AND t.totp_secret_enc IS NULL AND NOT ((t.account_role IN ('owner','admin','platform_admin') OR EXISTS(SELECT 1 FROM application_memberships WHERE user_id=t.id AND app_role IN ('admin','platform_admin'))) AND EXISTS(SELECT 1 FROM passkeys WHERE user_id=t.id)) FROM sessions s JOIN users u ON u.id=s.user_id JOIN users t ON t.id=$2 WHERE s.token_hash=$1`, digest(tok), userID).Scan(&allowed); err != nil || !verified || !allowed {
 			fail(w, 403, "reauthenticate")
 			return
 		}
