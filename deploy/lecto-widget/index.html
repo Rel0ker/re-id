@@ -1,0 +1,20 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ReID · Folio</title><link rel="stylesheet" href="/embed/lecto/ui.css">
+<main>
+<header><b>ReID</b> для Folio</header><h1>Вход в Folio</h1>
+<section class="saved-section" aria-label="Сохранённые аккаунты">
+<button id="sso" class="saved-trigger" type="button"><span class="account-avatar" aria-hidden="true">R</span><span><strong>Выбрать аккаунт ReID</strong><small>Войти без повторного ввода пароля</small></span><span aria-hidden="true">›</span></button>
+<div id="saved" hidden><div id="account-list"></div><button id="other" class="link" type="button">Войти в другой аккаунт</button></div>
+<p id="saved-info" role="status" hidden></p>
+</section>
+<div id="credentials">
+<div class="tabs"><button id="pass" aria-pressed="true">Пароль</button><button id="magic" aria-pressed="false">Ссылка на почту</button></div>
+<form method="post">
+<label>Электронная почта<input type="email" required autocomplete="username" id="email" placeholder="name@example.ru" maxlength="254"></label>
+<label id="label">Пароль<input required type="password" id="password" autocomplete="current-password"></label>
+<div id="captcha" hidden></div>
+<button id="submit" class="primary">Войти</button>
+</form>
+<p id="info" role="status">Впервые здесь? Выберите «Ссылка на почту», чтобы создать профиль.</p>
+</div>
+</main><script src="/embed/lecto/ui.js"></script></html>
