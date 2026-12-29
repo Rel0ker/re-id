@@ -6,7 +6,8 @@ import { jsonOrSessionCookie } from "@/lib/reid-session-response";
 
 export async function POST(req: NextRequest) {
   const base = getReidApiBase();
-  const body = await req.text();
+  const dataIn = await req.json().catch(()=>({}));
+  const body=JSON.stringify({token:dataIn.token,continuation:req.cookies.get("reid_continue")?.value||""});
   let res: Response;
   try {
     res = await fetch(`${base}/api/v1/auth/email/verify`, {
@@ -41,5 +42,10 @@ export async function POST(req: NextRequest) {
     });
   }
 
-  return jsonOrSessionCookie(res.status, data, req);
+  const response = jsonOrSessionCookie(res.status, data, req);
+  // Only the verified application flow may set this hint.
+  if (res.ok && res.headers.get("X-ReID-Client")) {
+    response.headers.set("X-ReID-Client", res.headers.get("X-ReID-Client")!);
+  }
+  return response;
 }

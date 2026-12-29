@@ -31,6 +31,7 @@ declare global {
 }
 
 const errorLabels: Record<string, string> = {
+  login_flow_missing: "Запрос входа истёк. Вернитесь на сайт приложения и начните вход снова.",
   captcha_required: "Подтвердите проверку SmartCaptcha.",
   captcha_failed: "SmartCaptcha не подтверждена. Попробуйте ещё раз.",
   auth_email_secret_missing:

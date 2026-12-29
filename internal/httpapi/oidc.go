@@ -110,6 +110,17 @@ func redirectOK(uri string) bool {
 	u, e := url.Parse(uri)
 	return e == nil && u.Hostname() != "" && u.User == nil && !strings.ContainsAny(uri, "#\\") && (u.Scheme == "https" || u.Scheme == "http" && config.IsLoopbackHost(u.Hostname()))
 }
+func decodeContinuation(value string) (url.Values, bool) {
+	if value == "" || len(value) > 3700 {
+		return nil, false
+	}
+	decoded, e := raw.Strict().DecodeString(value)
+	if e != nil {
+		return nil, false
+	}
+	q, e := url.ParseQuery(string(decoded))
+	return q, e == nil && validRequest(q)
+}
 func validRequest(q url.Values) bool {
 	for _, v := range q {
 		if len(v) != 1 {
@@ -197,7 +208,7 @@ func (p *provider) authorize(w http.ResponseWriter, r *http.Request) {
 		p.activateAccount(w, r, a.Token, int(time.Until(a.Expires).Seconds())+1)
 		v.Set("code", code)
 	}
-	if cookie(r, "reid_continue") == raw.EncodeToString([]byte(q.Encode())) {
+	if pending, ok := decodeContinuation(cookie(r, "reid_continue")); ok && pending.Encode() == q.Encode() {
 		p.set(w, "reid_continue", "", -1)
 	}
 

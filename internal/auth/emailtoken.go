@@ -16,10 +16,12 @@ import (
 )
 
 type emailClaims struct {
-	E   string `json:"e"`
-	O   string `json:"o"` // UUID организации; пусто — вход по email без привязки (несколько организаций)
-	Exp int64  `json:"exp"`
-	N   string `json:"n"`
+	Client string `json:"client,omitempty"`
+	Flow   string `json:"flow,omitempty"`
+	E      string `json:"e"`
+	O      string `json:"o"` // UUID организации; пусто — вход по email без привязки (несколько организаций)
+	Exp    int64  `json:"exp"`
+	N      string `json:"n"`
 }
 
 var (
@@ -29,6 +31,11 @@ var (
 
 // SignEmailLoginToken подписывает одноразовый вход по ссылке. orgID может быть пустым, если у email несколько организаций.
 func SignEmailLoginToken(secret []byte, email, orgID string, ttl time.Duration) (string, error) {
+	return SignAppEmailLoginToken(secret, email, orgID, "", "", ttl)
+}
+
+// SignAppEmailLoginToken binds the email link to the original browser flow by its digest.
+func SignAppEmailLoginToken(secret []byte, email, orgID, client, flow string, ttl time.Duration) (string, error) {
 	if len(secret) < 16 {
 		return "", fmt.Errorf("AUTH_EMAIL_SECRET слишком короткий")
 	}
@@ -49,6 +56,7 @@ func SignEmailLoginToken(secret []byte, email, orgID string, ttl time.Duration) 
 	}
 
 	cl := emailClaims{
+		Client: client, Flow: flow,
 		E:   email,
 		O:   orgID,
 		Exp: time.Now().Add(ttl).Unix(),
@@ -70,39 +78,46 @@ func SignEmailLoginToken(secret []byte, email, orgID string, ttl time.Duration) 
 
 // VerifyEmailLoginToken проверяет подпись и срок действия; возвращает email и UUID организации из токена.
 func VerifyEmailLoginToken(secret []byte, token string) (email, orgID string, err error) {
+	c, err := VerifyAppEmailLoginToken(secret, token)
+	return c.E, c.O, err
+}
+
+// VerifyAppEmailLoginToken returns the claims only after signature and expiry checks.
+func VerifyAppEmailLoginToken(secret []byte, token string) (emailClaims, error) {
 	if len(secret) < 16 {
-		return "", "", ErrInvalidToken
+		return emailClaims{}, ErrInvalidToken
 	}
 	parts := strings.Split(token, ".")
 	if len(parts) != 2 {
-		return "", "", ErrInvalidToken
+		return emailClaims{}, ErrInvalidToken
 	}
-	payload, err := base64.RawURLEncoding.DecodeString(parts[0])
+	payload, err := base64.RawURLEncoding.Strict().DecodeString(parts[0])
 	if err != nil {
-		return "", "", ErrInvalidToken
+		return emailClaims{}, ErrInvalidToken
 	}
-	sig, err := base64.RawURLEncoding.DecodeString(parts[1])
+	sig, err := base64.RawURLEncoding.Strict().DecodeString(parts[1])
 	if err != nil {
-		return "", "", ErrInvalidToken
+		return emailClaims{}, ErrInvalidToken
 	}
 	mac := hmac.New(sha256.New, secret)
 	mac.Write(payload)
-	if !hmac.Equal(sig, mac.Sum(nil)) {
-		return "", "", ErrInvalidToken
+	if base64.RawURLEncoding.EncodeToString(payload) != parts[0] || base64.RawURLEncoding.EncodeToString(sig) != parts[1] || !hmac.Equal(sig, mac.Sum(nil)) {
+		return emailClaims{}, ErrInvalidToken
 	}
 
 	var cl emailClaims
 	if err := json.Unmarshal(payload, &cl); err != nil {
-		return "", "", ErrInvalidToken
+		return emailClaims{}, ErrInvalidToken
 	}
 	if time.Now().Unix() > cl.Exp {
-		return "", "", ErrExpiredToken
+		return emailClaims{}, ErrExpiredToken
 	}
 	cl.O = strings.TrimSpace(cl.O)
 	if cl.O != "" {
 		if _, err := uuid.Parse(cl.O); err != nil {
-			return "", "", ErrInvalidToken
+			return emailClaims{}, ErrInvalidToken
 		}
 	}
-	return strings.TrimSpace(strings.ToLower(cl.E)), cl.O, nil
+	cl.E = strings.TrimSpace(strings.ToLower(cl.E))
+	return cl, nil
 }

@@ -35,7 +35,10 @@ export function Factors({login=false}:{login?:boolean}){
  try{
  const result=await post(op==="clear"?"security":"factor",{op,code});
  if(op==="begin")show(result.secret);
- else if(login)location.assign("/resume");
+ else if(login){
+   const app=new URLSearchParams(location.search).get("client");
+   location.replace(app?"/resume?client="+encodeURIComponent(app):"/resume");
+ }
  else location.reload()
  }catch{show("");edit("");error(login?"Код неверный или устарел. Начните вход заново.":"Не удалось выполнить действие. Проверьте код и повторите настройку.")}finally{wait(false)}
  }
