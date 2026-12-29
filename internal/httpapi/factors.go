@@ -63,7 +63,7 @@ func (p *provider) login(w http.ResponseWriter, r *http.Request, user uuid.UUID,
 		fail(w, 503, "unavailable")
 		return
 	}
-	p.set(w, "reid_session", token, int(ttl.Seconds()))
+	p.activateAccount(w, r, token, int(ttl.Seconds()))
 	p.set(w, "reid_otp", "", -1)
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }

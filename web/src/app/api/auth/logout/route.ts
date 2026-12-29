@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 
+import { forgetCurrentAccount } from "@/lib/reid-session-response";
 import { assertSameOriginRequest } from "@/lib/csrf-origin";
 import { getReidApiBase } from "@/lib/reid-api";
 import { buildProxyForwardHeaders } from "@/lib/proxy-headers";
@@ -29,12 +30,6 @@ export async function POST(req: NextRequest) {
   }
 
   const nr = NextResponse.json({ ok: true });
-  nr.cookies.set("reid_session", "", {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-    maxAge: 0,
-  });
+  forgetCurrentAccount(req, nr);
   return nr;
 }

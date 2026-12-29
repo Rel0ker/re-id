@@ -65,6 +65,18 @@ func TestFlow(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
+	var otherUser uuid.UUID
+	if e = pool.QueryRow(ctx, "INSERT INTO users(org_id,email,email_verified) VALUES($1,'second@example.org',true) RETURNING id", org).Scan(&otherUser); e != nil {
+		t.Fatal(e)
+	}
+	otherToken, e := rp.CreateSession(ctx, otherUser, sessionTTL(config.Config{}), "password")
+	if e != nil {
+		t.Fatal(e)
+	}
+	var otherSID uuid.UUID
+	if e = pool.QueryRow(ctx, "SELECT id FROM sessions WHERE token_hash=$1", digest(otherToken)).Scan(&otherSID); e != nil {
+		t.Fatal(e)
+	}
 	router := chi.NewRouter()
 	Mount(router, config.Config{AllowLocalDev: true, PublicIssuerURL: issuer}, rp)
 	var access string
@@ -83,6 +95,7 @@ func TestFlow(t *testing.T) {
 			r.Header.Set("Authorization", "Bearer "+access)
 		}
 		r.AddCookie(&http.Cookie{Name: "reid_session", Value: sid})
+		r.AddCookie(&http.Cookie{Name: accountCookie, Value: otherToken})
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, r)
 		if w.Code != status {
@@ -93,9 +106,26 @@ func TestFlow(t *testing.T) {
 	v := randomToken()
 	q := url.Values{"client_id": {client}, "redirect_uri": {redirect}, "response_type": {"code"}, "state": {"abc"}, "nonce": {"nonce"}, "scope": {"openid email profile offline_access"}, "code_challenge": {challenge(v)}, "code_challenge_method": {"S256"}}
 	path := "/oauth/authorize?" + q.Encode()
-	call(path, nil, 200)
+	chooser := call(path, nil, 200).Body.String()
+	if !strings.Contains(chooser, "qa@example.org") || !strings.Contains(chooser, "second@example.org") {
+		t.Fatal("missing account")
+	}
+	// Active cookie still points at the first user; selecting the second must issue a code for the second.
+	other := call(path, url.Values{"account": {otherSID.String()}}, 303)
+	otherURL, _ := url.Parse(other.Header().Get("Location"))
+	var codeUID uuid.UUID
+	if e = pool.QueryRow(ctx, "SELECT user_id FROM oauth_authorization_codes WHERE code=$1", digest(otherURL.Query().Get("code"))).Scan(&codeUID); e != nil || codeUID != otherUser {
+		t.Fatal("wrong selected subject", e)
+	}
+
 	call(path+"&state=x", nil, 400)
-	res := call(path, url.Values{"accept": {"yes"}}, 303)
+	var sessionID uuid.UUID
+	if e = pool.QueryRow(ctx, "SELECT id FROM sessions WHERE token_hash=$1", digest(sid)).Scan(&sessionID); e != nil {
+		t.Fatal(e)
+	}
+	call(path, url.Values{"accept": {"yes"}}, 400)
+	call(path, url.Values{"account": {uuid.NewString()}}, 400)
+	res := call(path, url.Values{"account": {sessionID.String()}}, 303)
 	u, _ := url.Parse(res.Header().Get("Location"))
 	if u.Query().Get("state") != "abc" || u.Query().Get("code") == "" {
 		t.Fatal("callback")

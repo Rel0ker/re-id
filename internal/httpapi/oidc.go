@@ -92,6 +92,8 @@ func mountOIDC(r chi.Router, cfg config.Config, rp *repo.Repo) {
 		r.Post("/oauth/factor", p.factor)
 		r.Post("/oauth/passkey", p.passkey)
 		r.Get("/oauth/app", p.app)
+		r.Get("/oauth/accounts", p.accounts)
+		r.Post("/oauth/accounts", p.accounts)
 		r.Get("/oauth/authorize", p.authorize)
 		r.Post("/oauth/authorize", p.authorize)
 		r.Get("/oauth/logout", p.logout)
@@ -153,53 +155,58 @@ func (p *provider) authorize(w http.ResponseWriter, r *http.Request) {
 		fail(w, 503, "temporarily_unavailable")
 		return
 	}
-	var sid, uid uuid.UUID
-	var email, method string
-	var privileged bool
-	e = p.Pool.QueryRow(ctx, `SELECT s.id,u.id,u.email,s.method,EXISTS(SELECT FROM application_memberships WHERE application_id=$3 AND user_id=u.id AND app_role IN ('admin','platform_admin')) FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.org_id=$2 AND u.email_verified`, digest(cookie(r, "reid_session")), org, app).Scan(&sid, &uid, &email, &method, &privileged)
-	if e != nil || len(methods) > 0 && !methods[method] {
+	accounts := p.savedAccounts(r, org, app, admin, methods)
+	action := r.PostFormValue("accept")
+	if (r.Method == "GET" && len(accounts) == 0) || (r.Method == "POST" && action == "add") {
 		if len(r.URL.RawQuery) > 2700 {
 			fail(w, 400, "request_too_long")
 			return
 		}
-		p.set(w, "reid_continue", raw.EncodeToString([]byte(q.Encode())), 900)
+		p.set(w, "reid_continue", raw.EncodeToString([]byte(q.Encode())), 1800)
 		http.Redirect(w, r, "/connect?client="+url.QueryEscape(id), 303)
-		return
-	}
-	if admin && !privileged {
-		fail(w, 403, "access_denied")
 		return
 	}
 	u, _ := url.Parse(uri)
 	if r.Method == "GET" {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		labels := map[string]string{"openid": "Идентификатор", "profile": "Профиль", "email": "Почта", "offline_access": "Обновление доступа"}
 		var names []string
-		for _, s := range strings.Fields(q.Get("scope")) {
-			names = append(names, labels[s])
+		for _, scope := range strings.Fields(q.Get("scope")) {
+			names = append(names, labels[scope])
 		}
-		consent.Execute(w, map[string]string{"Title": "Разрешить вход?", "App": name, "Host": u.Host, "Scope": strings.Join(names, ", "), "Email": email, "Action": "Продолжить"})
+		accountChooser.Execute(w, map[string]any{"App": name, "Host": u.Host, "Accounts": accounts, "Scope": strings.Join(names, ", ")})
 		return
 	}
 	v := u.Query()
 	v.Set("state", q.Get("state"))
 	v.Set("iss", p.cfg.PublicIssuerURL)
-	if r.PostFormValue("accept") != "yes" {
+	if action == "no" {
 		v.Set("error", "access_denied")
 	} else {
+		a, ok := selectedAccount(accounts, r.PostFormValue("account"))
+		if !ok {
+			fail(w, 400, "account_unavailable")
+			return
+		}
 		code := randomToken()
-		_, e = p.Pool.Exec(ctx, `INSERT INTO oauth_authorization_codes(code,client_id,user_id,redirect_uri,code_challenge,code_challenge_method,scope,expires_at,sid,nonce) VALUES($1,$2,$3,$4,$5,'S256',$6,now()+interval '90 seconds',$7,$8)`, digest(code), id, uid, uri, q.Get("code_challenge"), q.Get("scope"), sid, q.Get("nonce"))
+		_, e = p.Pool.Exec(ctx, `INSERT INTO oauth_authorization_codes(code,client_id,user_id,redirect_uri,code_challenge,code_challenge_method,scope,expires_at,sid,nonce) VALUES($1,$2,$3,$4,$5,'S256',$6,now()+interval '90 seconds',$7,$8)`, digest(code), id, a.UID, uri, q.Get("code_challenge"), q.Get("scope"), a.SID, q.Get("nonce"))
 		if e != nil {
 			fail(w, 500, "server_error")
 			return
 		}
+		p.activateAccount(w, r, a.Token, int(time.Until(a.Expires).Seconds())+1)
 		v.Set("code", code)
 	}
+	if cookie(r, "reid_continue") == raw.EncodeToString([]byte(q.Encode())) {
+		p.set(w, "reid_continue", "", -1)
+	}
+
 	u.RawQuery = v.Encode()
 	http.Redirect(w, r, u.String(), 303)
 }
 func (p *provider) logout(w http.ResponseWriter, r *http.Request) {
 	if r.Method == "GET" {
-		consent.Execute(w, map[string]string{"Title": "Выйти из ReID?", "Action": "Выйти"})
+		consent.Execute(w, map[string]string{"Title": "Выйти из текущего аккаунта ReID?", "Action": "Выйти"})
 		return
 	}
 	if r.PostFormValue("accept") == "yes" {
@@ -207,7 +214,7 @@ func (p *provider) logout(w http.ResponseWriter, r *http.Request) {
 			fail(w, 500, "server_error")
 			return
 		}
-		p.set(w, "reid_session", "", -1)
+		p.forgetAccount(w, r)
 		p.set(w, "reid_continue", "", -1)
 	}
 	http.Redirect(w, r, "/", 303)

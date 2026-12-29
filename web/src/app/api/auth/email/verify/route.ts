@@ -41,5 +41,5 @@ export async function POST(req: NextRequest) {
     });
   }
 
-  return jsonOrSessionCookie(res.status, data);
+  return jsonOrSessionCookie(res.status, data, req);
 }

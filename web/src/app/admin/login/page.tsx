@@ -47,6 +47,7 @@ export default function AdminLoginPage() {
           </p>
         </div>
 
+        <a href="/oauth/accounts" className="mb-4 block text-center text-sm font-semibold underline underline-offset-4">Выбрать сохранённый аккаунт</a>
         <Passkey/>
         <External/>
         {methodOrder.map((method) =>

@@ -125,13 +125,17 @@ export function AdminShell({
             })}
           </nav>
 
+          <a href="/oauth/accounts" title="Сменить аккаунт"
+            className={`mt-6 block rounded-lg border border-zinc-200 bg-white py-2 text-center text-sm font-semibold text-zinc-800 hover:bg-zinc-50 ${sidebarCollapsed ? "w-10" : "w-full px-3"}`}>
+            {sidebarCollapsed ? "⇄" : "Сменить аккаунт"}
+          </a>
           <button
             type="button"
             onClick={onLogout}
             className={`mt-6 rounded-lg border border-zinc-200 bg-white py-2 text-sm font-semibold text-zinc-800 hover:bg-zinc-50 ${
               sidebarCollapsed ? "w-10 px-0" : "w-full px-3"
             }`}
-            title="Выйти"
+            title="Выйти из текущего аккаунта"
           >
             {sidebarCollapsed ? "↩" : "Выйти"}
           </button>
