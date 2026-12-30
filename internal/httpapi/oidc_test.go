@@ -65,6 +65,18 @@ func TestFlow(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
+	var otherUser uuid.UUID
+	if e = pool.QueryRow(ctx, "INSERT INTO users(org_id,email,email_verified) VALUES($1,'second@example.org',true) RETURNING id", org).Scan(&otherUser); e != nil {
+		t.Fatal(e)
+	}
+	otherToken, e := rp.CreateSession(ctx, otherUser, sessionTTL(config.Config{}), "password")
+	if e != nil {
+		t.Fatal(e)
+	}
+	var otherSID uuid.UUID
+	if e = pool.QueryRow(ctx, "SELECT id FROM sessions WHERE token_hash=$1", digest(otherToken)).Scan(&otherSID); e != nil {
+		t.Fatal(e)
+	}
 	router := chi.NewRouter()
 	Mount(router, config.Config{AllowLocalDev: true, PublicIssuerURL: issuer}, rp)
 	var access string
@@ -83,6 +95,7 @@ func TestFlow(t *testing.T) {
 			r.Header.Set("Authorization", "Bearer "+access)
 		}
 		r.AddCookie(&http.Cookie{Name: "reid_session", Value: sid})
+		r.AddCookie(&http.Cookie{Name: accountCookie, Value: otherToken})
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, r)
 		if w.Code != status {
@@ -93,9 +106,61 @@ func TestFlow(t *testing.T) {
 	v := randomToken()
 	q := url.Values{"client_id": {client}, "redirect_uri": {redirect}, "response_type": {"code"}, "state": {"abc"}, "nonce": {"nonce"}, "scope": {"openid email profile offline_access"}, "code_challenge": {challenge(v)}, "code_challenge_method": {"S256"}}
 	path := "/oauth/authorize?" + q.Encode()
-	call(path, nil, 200)
+	loginRequest := httptest.NewRequest("GET", path, nil)
+	pending := httptest.NewRecorder()
+	router.ServeHTTP(pending, loginRequest)
+	if pending.Code != 303 {
+		t.Fatal("expected login")
+	}
+	var flow *http.Cookie
+	for _, c := range pending.Result().Cookies() {
+		if c.Name == "reid_continue" {
+			flow = c
+		}
+	}
+	if flow == nil {
+		t.Fatal("missing continuation")
+	}
+	decoded, valid := decodeContinuation(flow.Value)
+	if !valid || decoded.Encode() != q.Encode() {
+		t.Fatal("wrong continuation")
+	}
+	confirm := httptest.NewRequest("POST", path, strings.NewReader("accept=no"))
+	confirm.Header.Set("Origin", issuer)
+	confirm.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	confirm.AddCookie(flow)
+	confirm.AddCookie(&http.Cookie{Name: "reid_session", Value: sid})
+	done := httptest.NewRecorder()
+	router.ServeHTTP(done, confirm)
+	cleared := false
+	for _, c := range done.Result().Cookies() {
+		if c.Name == "reid_continue" && c.MaxAge < 0 {
+			cleared = true
+		}
+	}
+	if !cleared || done.Code != 303 {
+		t.Fatal("continuation must be consumed after consent")
+	}
+	chooser := call(path, nil, 200).Body.String()
+	if !strings.Contains(chooser, "qa@example.org") || !strings.Contains(chooser, "second@example.org") {
+		t.Fatal("missing account")
+	}
+	// Active cookie still points at the first user; selecting the second must issue a code for the second.
+	other := call(path, url.Values{"account": {otherSID.String()}}, 303)
+	otherURL, _ := url.Parse(other.Header().Get("Location"))
+	var codeUID uuid.UUID
+	if e = pool.QueryRow(ctx, "SELECT user_id FROM oauth_authorization_codes WHERE code=$1", digest(otherURL.Query().Get("code"))).Scan(&codeUID); e != nil || codeUID != otherUser {
+		t.Fatal("wrong selected subject", e)
+	}
+
 	call(path+"&state=x", nil, 400)
-	res := call(path, url.Values{"accept": {"yes"}}, 303)
+	var sessionID uuid.UUID
+	if e = pool.QueryRow(ctx, "SELECT id FROM sessions WHERE token_hash=$1", digest(sid)).Scan(&sessionID); e != nil {
+		t.Fatal(e)
+	}
+	call(path, url.Values{"accept": {"yes"}}, 400)
+	call(path, url.Values{"account": {uuid.NewString()}}, 400)
+	res := call(path, url.Values{"account": {sessionID.String()}}, 303)
 	u, _ := url.Parse(res.Header().Get("Location"))
 	if u.Query().Get("state") != "abc" || u.Query().Get("code") == "" {
 		t.Fatal("callback")
@@ -182,6 +247,32 @@ func TestFactorsAndEmail(t *testing.T) {
 	body := map[string]string{"token": tok}
 	jar["reid_session"] = post("/api/v1/auth/email/verify", body, 200)["session_token"].(string)
 	post("/api/v1/auth/email/verify", body, 400)
+	appClient := randomToken()
+	_, e = pool.Exec(ctx, "INSERT INTO applications(org_id,name,client_id,redirect_uris) VALUES($1,'Return',$2,ARRAY['https://example.org/cb'])", org, appClient)
+	if e != nil {
+		t.Fatal(e)
+	}
+	flow := url.Values{"client_id": {appClient}, "redirect_uri": {"https://example.org/cb"}, "response_type": {"code"}, "state": {"app-flow"}, "scope": {"openid email"}, "code_challenge": {challenge(randomToken())}, "code_challenge_method": {"S256"}}
+	encoded := raw.EncodeToString([]byte(flow.Encode()))
+	signed, e := auth.SignAppEmailLoginToken([]byte(cfg.AuthEmailSecret), addr, org.String(), appClient, digest(encoded), time.Minute)
+	if e != nil {
+		t.Fatal(e)
+	}
+	appBody := map[string]string{"token": signed}
+	verify := "/api/v1/auth/email/verify"
+	if post(verify, appBody, 400)["error"] != "login_flow_missing" {
+		t.Fatal("missing continuation")
+	}
+	flow.Set("state", "different")
+	appBody["continuation"] = raw.EncodeToString([]byte(flow.Encode()))
+	if post(verify, appBody, 400)["error"] != "login_flow_missing" {
+		t.Fatal("wrong continuation")
+	}
+	appBody["continuation"] = encoded
+	if post(verify, appBody, 200)["ok"] != true {
+		t.Fatal("original flow should work")
+	}
+	post(verify, appBody, 400)
 	other, _, e := rp.CreateOrgAndAdmin(ctx, "Other", uuid.NewString(), "other@example.org", hash)
 	if e != nil {
 		t.Fatal(e)

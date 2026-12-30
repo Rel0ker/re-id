@@ -14,7 +14,7 @@ import (
 func sessionTTL(cfg config.Config) time.Duration {
 	s := time.Duration(cfg.SessionTTLHours) * time.Hour
 	if cfg.SessionTTLHours <= 0 {
-		s = 24 * time.Hour
+		s = 90 * 24 * time.Hour
 	}
 	return s
 }

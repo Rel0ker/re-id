@@ -1,11 +1,38 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 
 const SESSION_COOKIE = "reid_session";
+const ACCOUNTS_COOKIE = "reid_accounts";
+const ACCOUNT_MAX_AGE = 90 * 24 * 60 * 60;
+const cookieOptions = {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production",
+  sameSite: "lax" as const,
+  path: "/",
+};
+
+function savedTokens(req: NextRequest, first = "", exclude = "") {
+  const tokens = [first, req.cookies.get(SESSION_COOKIE)?.value ?? "",
+    ...(req.cookies.get(ACCOUNTS_COOKIE)?.value ?? "").split(".")];
+  return [...new Set(tokens.filter(token => token !== exclude && /^[a-f0-9]{64}$/.test(token)))].slice(0, 8);
+}
+
+function saveAccounts(res: NextResponse, tokens: string[]) {
+  res.cookies.set(ACCOUNTS_COOKIE, tokens.join("."), {
+    ...cookieOptions, maxAge: tokens.length ? ACCOUNT_MAX_AGE : 0,
+  });
+}
+
+export function forgetCurrentAccount(req: NextRequest, res: NextResponse) {
+  saveAccounts(res, savedTokens(req, "", req.cookies.get(SESSION_COOKIE)?.value ?? ""));
+  res.cookies.set(SESSION_COOKIE, "", { ...cookieOptions, maxAge: 0 });
+  res.cookies.set("reid_continue", "", { ...cookieOptions, maxAge: 0 });
+}
 
 /** Если в теле есть session_token — ставим HttpOnly-cookie и убираем токен из JSON клиенту. */
 export function jsonOrSessionCookie(
   upstreamStatus: number,
   body: Record<string, unknown>,
+  req: NextRequest,
 ): NextResponse {
   if(typeof body.otp_ticket==="string"){
     const nr=NextResponse.json({ok:true});
@@ -20,7 +47,7 @@ export function jsonOrSessionCookie(
     const maxAge =
       typeof maxAgeRaw === "number" && maxAgeRaw > 0
         ? Math.floor(maxAgeRaw)
-        : 60 * 60 * 24 * 30;
+        : ACCOUNT_MAX_AGE;
     const rest = { ...body };
     delete rest.session_token;
     const nr = NextResponse.json(rest, { status: upstreamStatus });
@@ -32,6 +59,7 @@ export function jsonOrSessionCookie(
       path: "/",
       maxAge,
     });
+    saveAccounts(nr, savedTokens(req, token));
     return nr;
   }
   return NextResponse.json(body, { status: upstreamStatus });

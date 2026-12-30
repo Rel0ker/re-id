@@ -51,5 +51,5 @@ export async function POST(req: NextRequest) {
       headers: { "Content-Type": "application/json; charset=utf-8" },
     });
   }
-  return jsonOrSessionCookie(res.status, data);
+  return jsonOrSessionCookie(res.status, data, req);
 }

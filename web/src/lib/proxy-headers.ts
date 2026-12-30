@@ -15,5 +15,6 @@ export function buildProxyForwardHeaders(req: NextRequest): Record<string, strin
   return {
     "X-Forwarded-For": ip,
     "X-Real-IP": ip,
+    "X-ReID-Web-Host": req.headers.get("host") === "id-re.online" ? "id-re.online" : "id-re.ru",
   };
 }

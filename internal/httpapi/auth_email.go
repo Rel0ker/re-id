@@ -31,6 +31,7 @@ func handleEmailSend(cfg config.Config, rp *repo.Repo) http.HandlerFunc {
 		var body struct {
 			Email      string `json:"email"`
 			Client     string `json:"client_id"`
+			Continue   string `json:"continuation"`
 			SmartToken string `json:"smart_token"`
 			CaptchaTok string `json:"captcha_token"`
 		}
@@ -50,8 +51,15 @@ func handleEmailSend(cfg config.Config, rp *repo.Repo) http.HandlerFunc {
 		}
 
 		orgHint := ""
+		flowHash := ""
 		if body.Client != "" {
-			if err := rp.Pool.QueryRow(r.Context(), `SELECT org_id::text FROM applications WHERE client_id=$1 AND NOT maintenance_mode AND (NOT admins_only_login OR EXISTS(SELECT FROM application_memberships m JOIN users u ON u.id=m.user_id WHERE m.application_id=applications.id AND m.app_role IN ('admin','platform_admin') AND u.email=$2)) AND (login_methods='{}' OR login_methods->>'email_magic_link'='true')`, body.Client, addr).Scan(&orgHint); err != nil {
+			q, ok := decodeContinuation(body.Continue)
+			if !ok || q.Get("client_id") != body.Client {
+				fail(w, 400, "login_flow_missing")
+				return
+			}
+			flowHash = digest(body.Continue)
+			if err := rp.Pool.QueryRow(r.Context(), `SELECT org_id::text FROM applications WHERE client_id=$1 AND $3=ANY(redirect_uris) AND NOT maintenance_mode AND (NOT admins_only_login OR EXISTS(SELECT FROM application_memberships m JOIN users u ON u.id=m.user_id WHERE m.application_id=applications.id AND m.app_role IN ('admin','platform_admin') AND u.email=$2)) AND (login_methods='{}' OR login_methods->>'email_magic_link'='true')`, body.Client, addr, q.Get("redirect_uri")).Scan(&orgHint); err != nil {
 				fail(w, 400, "invalid_client")
 				return
 			}
@@ -77,14 +85,14 @@ func handleEmailSend(cfg config.Config, rp *repo.Repo) http.HandlerFunc {
 			ttl = 15 * time.Minute
 		}
 
-		tok, err := auth.SignEmailLoginToken([]byte(secret), addr, orgHint, ttl)
+		tok, err := auth.SignAppEmailLoginToken([]byte(secret), addr, orgHint, body.Client, flowHash, ttl)
 		if err != nil {
 			slog.Error("email_token_sign", "err", err.Error())
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal"})
 			return
 		}
 
-		base := strings.TrimRight(strings.TrimSpace(cfg.Mail.PublicWebURL), "/")
+		base := emailBase(cfg, r)
 		if base == "" {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "mail_public_web_url_missing"})
 			return
@@ -132,7 +140,8 @@ func handleEmailVerify(cfg config.Config, rp *repo.Repo) http.HandlerFunc {
 		}
 
 		var body struct {
-			Token string `json:"token"`
+			Token    string `json:"token"`
+			Continue string `json:"continuation"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_json"})
@@ -144,7 +153,7 @@ func handleEmailVerify(cfg config.Config, rp *repo.Repo) http.HandlerFunc {
 			return
 		}
 
-		email, orgIDStr, err := auth.VerifyEmailLoginToken([]byte(secret), token)
+		claims, err := auth.VerifyAppEmailLoginToken([]byte(secret), token)
 		if err != nil {
 			if err == auth.ErrExpiredToken {
 				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "token_expired"})
@@ -152,6 +161,20 @@ func handleEmailVerify(cfg config.Config, rp *repo.Repo) http.HandlerFunc {
 			}
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_token"})
 			return
+		}
+
+		email, orgIDStr := claims.E, claims.O
+		if claims.Client != "" {
+			q, ok := decodeContinuation(body.Continue)
+			if !ok || q.Get("client_id") != claims.Client || digest(body.Continue) != claims.Flow {
+				fail(w, 400, "login_flow_missing")
+				return
+			}
+			var valid bool
+			if err := rp.Pool.QueryRow(r.Context(), `SELECT EXISTS(SELECT FROM applications WHERE client_id=$1 AND org_id::text=$2 AND $3=ANY(redirect_uris) AND NOT maintenance_mode AND (login_methods='{}' OR login_methods->>'email_magic_link'='true') AND (NOT admins_only_login OR EXISTS(SELECT FROM application_memberships m JOIN users u ON u.id=m.user_id WHERE m.application_id=applications.id AND m.app_role IN ('admin','platform_admin') AND u.email=$4)))`, claims.Client, orgIDStr, q.Get("redirect_uri"), email).Scan(&valid); err != nil || !valid {
+				fail(w, 400, "invalid_client")
+				return
+			}
 		}
 
 		if !once(rp, r, token) {
@@ -175,6 +198,9 @@ func handleEmailVerify(cfg config.Config, rp *repo.Repo) http.HandlerFunc {
 				}
 				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal"})
 				return
+			}
+			if claims.Client != "" {
+				w.Header().Set("X-ReID-Client", claims.Client)
 			}
 			writeNewSessionJSON(w, cfg, rp, r, email, userID)
 			return

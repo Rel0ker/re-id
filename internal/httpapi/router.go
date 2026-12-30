@@ -20,6 +20,7 @@ func Mount(r chi.Router, cfg config.Config, rp *repo.Repo) {
 		_, _ = w.Write([]byte(`{"status":"ok"}`))
 	})
 
+	r.Get("/.well-known/webauthn", relatedOrigins(cfg))
 	mountOIDC(r, cfg, rp)
 
 	r.Route("/api/v1", func(api chi.Router) {
@@ -63,11 +64,11 @@ func discovery(cfg config.Config) http.HandlerFunc {
 		base := cfg.PublicIssuerURL
 		docJSON := doc{
 			Issuer:                            base,
-			AuthorizationEndpoint:             base + "/oauth/authorize",
+			AuthorizationEndpoint:             browserOrigin(cfg, r) + "/oauth/authorize",
 			TokenEndpoint:                     base + "/oauth/token",
 			UserinfoEndpoint:                  base + "/userinfo",
 			JwksURI:                           base + "/.well-known/jwks.json",
-			EndSessionEndpoint:                base + "/oauth/logout",
+			EndSessionEndpoint:                browserOrigin(cfg, r) + "/oauth/logout",
 			ResponseTypesSupported:            []string{"code"},
 			SubjectTypesSupported:             []string{"public"},
 			IDTokenSigningAlgValuesSupported:  []string{"RS256"},

@@ -146,7 +146,7 @@ func (p *provider) external(w http.ResponseWriter, r *http.Request) {
 		fail(w, 503, "unavailable")
 		return
 	}
-	p.set(w, "reid_session", session, int(ttl.Seconds()))
+	p.activateAccount(w, r, session, int(ttl.Seconds()))
 	p.set(w, "reid_otp", "", -1)
 	http.Redirect(w, r, "/resume", 303)
 }

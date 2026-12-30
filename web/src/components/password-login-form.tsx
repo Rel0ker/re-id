@@ -68,7 +68,10 @@ export function PasswordLoginForm({
       onSuccessPayload?.(okData);
       onSuccess?.();
       if (redirectTo) {
-        if (redirectTo === "/admin/overview") window.location.assign("/resume"); else router.replace(redirectTo);
+        if (redirectTo === "/admin/overview") {
+          const app = extraBody?.client_id;
+          window.location.replace(typeof app === "string" ? "/resume?client=" + encodeURIComponent(app) : "/resume");
+        } else router.replace(redirectTo);
       }
     } catch (err) {
       setStatus("error");

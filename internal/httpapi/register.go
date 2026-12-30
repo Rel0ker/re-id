@@ -115,7 +115,7 @@ func handleRegister(cfg config.Config, rp *repo.Repo) http.HandlerFunc {
 			return
 		}
 
-		baseWeb := strings.TrimRight(strings.TrimSpace(cfg.Mail.PublicWebURL), "/")
+		baseWeb := emailBase(cfg, r)
 		if baseWeb == "" {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "mail_public_web_url_missing"})
 			return

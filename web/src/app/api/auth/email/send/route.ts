@@ -32,6 +32,7 @@ export async function POST(req: NextRequest) {
   const body = JSON.stringify({
     email: bodyObj.email,
     client_id: bodyObj.client_id,
+    continuation: req.cookies.get("reid_continue")?.value||"",
     smart_token: bodyObj.smart_token,
     captcha_token: bodyObj.captcha_token,
   });
@@ -47,10 +48,14 @@ export async function POST(req: NextRequest) {
       cache: "no-store",
     });
     const text = await res.text();
-    return new NextResponse(text, {
+    const response=new NextResponse(text, {
       status: res.status,
       headers: { "Content-Type": "application/json; charset=utf-8" },
     });
+    if(res.ok && bodyObj.client_id && req.cookies.get("reid_continue")?.value){
+      response.cookies.set("reid_continue",req.cookies.get("reid_continue")!.value,{path:"/",httpOnly:true,secure:process.env.NODE_ENV==="production",sameSite:"lax",maxAge:1800});
+    }
+    return response;
   } catch (e) {
     const hint = e instanceof Error ? e.message : String(e);
     return NextResponse.json(

@@ -1,10 +1,12 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 
 const verifyErrRu: Record<string, string> = {
+  login_flow_missing: "Откройте эту ссылку в том же браузере, где запросили письмо. Если запрос уже истёк, вернитесь на сайт приложения и запросите новую ссылку.",
+  invalid_client: "Приложение отключено или его настройки входа изменились.",
   token_expired: "Срок ссылки истёк. Запросите новую.",
   invalid_token: "Ссылка недействительна или уже использована.",
   unknown_user: "Этот email не привязан ни к одной организации.",
@@ -24,15 +26,14 @@ function VerifyInner() {
   const params = useSearchParams();
   const token = params.get("token");
 
-  const [phase, setPhase] = useState<"pending" | "pick" | "bad">("pending");
+  const [phase, setPhase] = useState<"confirm" | "pending" | "pick" | "bad">("confirm");
   const [detail, setDetail] = useState<string | null>(null);
   const [orgs, setOrgs] = useState<OrgRow[]>([]);
   const [choiceToken, setChoiceToken] = useState("");
   const [pickBusy, setPickBusy] = useState<string | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
-    async function run() {
+  async function run() {
+      setPhase("pending");
       if (!token) {
         setPhase("bad");
         setDetail("Нет токена в ссылке.");
@@ -52,7 +53,7 @@ function VerifyInner() {
           choice_token?: string;
           error?: string;
         } | null;
-        if (cancelled) return;
+
 
         if (!res.ok || !data?.ok) {
           setPhase("bad");
@@ -74,19 +75,13 @@ function VerifyInner() {
           return;
         }
 
-        window.location.assign("/resume");
+        const app = res.headers.get("X-ReID-Client");
+        window.location.replace(app ? "/resume?client=" + encodeURIComponent(app) : "/resume");
       } catch {
-        if (!cancelled) {
-          setPhase("bad");
-          setDetail("Сеть недоступна");
-        }
+        setPhase("bad");
+        setDetail("Сеть недоступна");
       }
-    }
-    const timer = setTimeout(run, 0);
-    return () => {
-      clearTimeout(timer); cancelled = true;
-    };
-  }, [token]);
+  }
 
   async function chooseOrg(orgId: string) {
     if (!choiceToken) return;
@@ -116,7 +111,7 @@ function VerifyInner() {
         setPickBusy(null);
         return;
       }
-      window.location.assign("/resume");
+      window.location.replace("/resume");
     } catch {
       setDetail("Не удалось войти в выбранную организацию.");
       setPickBusy(null);
@@ -125,6 +120,11 @@ function VerifyInner() {
 
   return (
     <div className="w-full max-w-md rounded-2xl border border-zinc-200/80 bg-white p-8 text-center shadow-sm shadow-zinc-200/60">
+      {phase === "confirm" ? <>
+        <h1 className="text-xl font-semibold">Подтвердите вход в ReID</h1>
+        <p className="mt-3 text-sm text-zinc-600">Продолжайте, если вы сами запрашивали это письмо. После подтверждения вернём вас к приложению.</p>
+        <button type="button" className="mt-6 w-full rounded-xl bg-blue-700 p-3 font-semibold text-white" onClick={()=>void run()}>Подтвердить вход</button>
+      </> : null}
       {phase === "pending" ? (
         <>
           <p className="text-sm text-zinc-600">Проверяем ссылку и входим…</p>
@@ -173,10 +173,10 @@ function VerifyInner() {
           </h1>
           <p className="mt-3 text-sm text-zinc-600">{detail}</p>
           <Link
-            href="/admin/login"
+            href="/resume"
             className="mt-6 inline-flex rounded-xl bg-zinc-900 px-4 py-2 text-sm font-semibold text-white hover:bg-zinc-800"
           >
-            Запросить новую ссылку
+            Вернуться к входу
           </Link>
         </>
       ) : null}

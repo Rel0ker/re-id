@@ -25,6 +25,7 @@ export async function proxyReid(path: string, req: NextRequest) {
       headers: {
         "Content-Type": req.headers.get("content-type") ?? "application/json",
         Accept: "application/json",
+        "X-ReID-Web-Host": req.headers.get("host") === "id-re.online" ? "id-re.online" : "id-re.ru",
         ...(xff ? { "X-Forwarded-For": xff } : {}),
         ...(xr ? { "X-Real-IP": xr } : {}),
       },

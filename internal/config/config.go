@@ -11,6 +11,7 @@ type Config struct {
 
 	// PublicIssuerURL — fallback issuer (канонический прод по умолчанию или локальный URL из .env).
 	PublicIssuerURL string
+	OnlineMirror    bool
 
 	// AllowLocalDev — разрешить Host localhost / 127.0.0.1 / ::1 (AUTH_ALLOW_LOCALHOST).
 	AllowLocalDev bool
@@ -23,7 +24,7 @@ type Config struct {
 	PostgresURL string
 	RedisURL    string
 
-	// SESSION_TTL_HOURS — срок opaque-сессии после magic-link (по умолчанию 30 суток).
+	// SESSION_TTL_HOURS — срок opaque-сессии после magic-link (по умолчанию 90 суток).
 	SessionTTLHours int
 
 	// EMBED_TOKEN_SECRET — секрет HMAC для валидации service_token в embed-потоке.
@@ -40,12 +41,13 @@ func Load() Config {
 	return Config{
 		HTTPAddr:              getenv("HTTP_ADDR", ":8080"),
 		PublicIssuerURL:       trimSlash(getenv("PUBLIC_ISSUER_URL", CanonicalIssuerURL)),
+		OnlineMirror:          getenvBool("REID_MIRRORS_ENABLED", false),
 		AllowLocalDev:         getenvBool("AUTH_ALLOW_LOCALHOST", true),
 		Mail:                  loadMail(),
 		AuthEmailSecret:       getenv("AUTH_EMAIL_SECRET", ""),
 		PostgresURL:           getenv("DATABASE_URL", "postgres://reid:reid@127.0.0.1:5432/reid?sslmode=disable"),
 		RedisURL:              getenv("REDIS_URL", "redis://127.0.0.1:6379/0"),
-		SessionTTLHours:       getenvInt("SESSION_TTL_HOURS", 24),
+		SessionTTLHours:       getenvInt("SESSION_TTL_HOURS", 2160),
 		EmbedTokenSecret:      getenv("REID_EMBED_TOKEN_SECRET", ""),
 		SmartCaptchaServerKey: getenv("YANDEX_SMARTCAPTCHA_SERVER_KEY", ""),
 		SmartCaptchaClientKey: getenv("YANDEX_SMARTCAPTCHA_CLIENT_KEY", ""),
