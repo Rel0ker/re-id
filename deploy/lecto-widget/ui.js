@@ -2,7 +2,8 @@
 const theme=new URLSearchParams(location.search).get('theme');
 document.documentElement.dataset.theme=theme==='dark'||theme==='light'
   ?theme:(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');
-const host='https://lecto.clashcloud.dev';
+const host=new URLSearchParams(location.search).get('portal')==='folio'
+  ? 'https://folio.re-l.ru' : 'https://lecto.clashcloud.dev';
 const el=id=>document.getElementById(id);
 const send=payload=>parent.postMessage({source:'reid-lecto',...payload},host);
 let mode='password', popup, ready=false, auth, pending, captchaId, busy=false, captchaReady=false, choosing=false, setupTimer, checkPopup;

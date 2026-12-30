@@ -1,13 +1,14 @@
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const assert=require('node:assert/strict');
 const path=require('node:path');
-const base='https://lecto.clashcloud.dev',id='https://id-re.ru';
+const base=process.env.FOLIO_DIRECT==='1'?'https://folio.re-l.ru':'https://lecto.clashcloud.dev';
+const id=process.env.REID_ONLINE==='1'?'https://id-re.online':'https://id-re.ru';
 const client='rid_563479f5a0bd448ca679129654d9fb33';
 const first='11111111-1111-4111-8111-111111111111',second='22222222-2222-4222-8222-222222222222';
 const auth=id+'/oauth/authorize?'+new URLSearchParams({client_id:client,redirect_uri:base+'/auth/partner/callback',scope:'openid email',code_challenge_method:'S256',state:'test'});
 const widget=__dirname;
 (async()=>{
- const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',headless:true,args:['--host-resolver-rules=MAP id-re.ru 127.0.0.1, MAP lecto.clashcloud.dev 127.0.0.1']});
+ const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',headless:true,args:['--host-resolver-rules=MAP id-re.ru 127.0.0.1, MAP lecto.clashcloud.dev 127.0.0.1, MAP id-re.online 127.0.0.1, MAP folio.re-l.ru 127.0.0.1']});
  try {
  for(const mode of (process.argv.length>2?process.argv.slice(2):['saved','empty','password','email','popup'])){
   const ctx=await browser.newContext({viewport:{width:mode==='saved'?380:1280,height:840},serviceWorkers:'block'});
@@ -17,12 +18,12 @@ const widget=__dirname;
    if(url.origin===base){
     if(p==='/auth/partner/callback')return r.fulfill({contentType:'text/html',body:'<h1>Authorized</h1>'});
     assert.equal(req.method(),'GET');
-    return r.fulfill({contentType:'text/html',body:`<iframe title="ReID" src="${id}/embed/lecto/login?theme=dark" style="border:0;width:100%;height:800px"></iframe><script>window.addEventListener('message',e=>{if(e.origin===${JSON.stringify(id)} && e.data?.type==='start')e.source.postMessage({source:'lecto',type:'authorize',url:${JSON.stringify(auth)}},e.origin);if(e.data?.accounts || e.data?.email)throw Error('identity leak')})</script>`});
+    return r.fulfill({contentType:'text/html',body:`<iframe title="ReID" src="${id}/embed/lecto/login?theme=dark${base==='https://folio.re-l.ru'?'&portal=folio':''}" style="border:0;width:100%;height:800px"></iframe><script>window.addEventListener('message',e=>{if(e.origin===${JSON.stringify(id)} && e.data?.type==='start')e.source.postMessage({source:'lecto',type:'authorize',url:${JSON.stringify(auth)}},e.origin);if(e.data?.accounts || e.data?.email)throw Error('identity leak')})</script>`});
    }
    if(url.origin!==id)return r.abort();
    if(p.startsWith('/embed/lecto/')){
     const name=p.split('/').pop();const file=name==='login'?'index.html':name==='confirm'?'confirm.html':name;
-    const csp=name==='confirm'?"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self' https://lecto.clashcloud.dev; frame-ancestors 'none'":"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors https://lecto.clashcloud.dev";
+    const csp=name==='confirm'?"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self' https://lecto.clashcloud.dev https://folio.re-l.ru; frame-ancestors 'none'":"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors https://lecto.clashcloud.dev https://folio.re-l.ru";
     if(mode!=='saved'&&mode!=='popup'&&name==='confirm'){
       const html=require('fs').readFileSync(path.join(widget,file),'utf8').replace('<script src="/embed/lecto/confirm.js">','<script src="/embed/lecto/test-mock.js"></script><script src="/embed/lecto/confirm.js">');
       return r.fulfill({contentType:'text/html',body:html,headers:{'Content-Security-Policy':csp}});

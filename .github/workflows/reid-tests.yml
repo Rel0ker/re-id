@@ -1,0 +1,38 @@
+name: ReID tests
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  auth:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: localtest
+          POSTGRES_DB: reid_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go test ./...
+        env:
+          REID_TEST_DATABASE_URL: postgres://postgres:localtest@127.0.0.1:5432/reid_test?sslmode=disable
+      - run: |
+          npm install --prefix "$RUNNER_TEMP/widget" --ignore-scripts playwright@1.56.1
+          export PLAYWRIGHT_MODULE="$RUNNER_TEMP/widget/node_modules/playwright"
+          for direct in 0 1; do
+            for online in 0 1; do
+              FOLIO_DIRECT=$direct REID_ONLINE=$online node deploy/lecto-widget/test.cjs
+            done
+          done

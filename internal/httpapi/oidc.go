@@ -76,7 +76,7 @@ func mountOIDC(r chi.Router, cfg config.Config, rp *repo.Repo) {
 				w.Header().Set("Cache-Control", "no-store")
 				w.Header().Set("Referrer-Policy", "strict-origin")
 				w.Header().Set("X-Frame-Options", "DENY")
-				if r.Method == "POST" && r.URL.Path != "/oauth/token" && r.URL.Path != "/userinfo" && r.Header.Get("Origin") != cfg.PublicIssuerURL {
+				if r.Method == "POST" && r.URL.Path != "/oauth/token" && r.URL.Path != "/userinfo" && !validBrowserOrigin(cfg, r) {
 					fail(w, 403, "invalid_origin")
 					return
 				}

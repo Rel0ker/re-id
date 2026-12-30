@@ -44,8 +44,10 @@ window.startReid=async function(url,method,fields){
   if(used || !trustedOpener())throw Error();
   used=true;
   const auth=new URL(url),q=auth.searchParams;
+  const portal=new URLSearchParams(opener.location.search).get('portal')==='folio'
+    ? 'https://folio.re-l.ru' : 'https://lecto.clashcloud.dev';
   if(auth.origin!==location.origin || auth.pathname!=='/oauth/authorize' ||
-    q.get('client_id')!==client || q.get('redirect_uri')!=='https://lecto.clashcloud.dev/auth/partner/callback' ||
+    q.get('client_id')!==client || q.get('redirect_uri')!==portal+'/auth/partner/callback' ||
     q.get('code_challenge_method')!=='S256' || q.get('scope')!=='openid email')throw Error();
   authorizeURL=auth;
   if(method==='sso'){

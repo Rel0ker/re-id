@@ -281,7 +281,7 @@ func (p *provider) saveCredential(r *http.Request, user keyUser, cred *wa.Creden
 func (p *provider) passkey(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	origin, _ := url.Parse(p.cfg.PublicIssuerURL)
-	engine, e := wa.New(&wa.Config{RPDisplayName: "ReID", RPID: origin.Hostname(), RPOrigins: []string{origin.String()}, AuthenticatorSelection: protocol.AuthenticatorSelection{UserVerification: protocol.VerificationRequired}})
+	engine, e := wa.New(&wa.Config{RPDisplayName: "ReID", RPID: origin.Hostname(), RPOrigins: []string{browserOrigin(p.cfg, r)}, AuthenticatorSelection: protocol.AuthenticatorSelection{UserVerification: protocol.VerificationRequired}})
 	if e != nil {
 		fail(w, 503, "unavailable")
 		return

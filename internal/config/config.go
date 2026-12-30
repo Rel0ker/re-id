@@ -11,6 +11,7 @@ type Config struct {
 
 	// PublicIssuerURL — fallback issuer (канонический прод по умолчанию или локальный URL из .env).
 	PublicIssuerURL string
+	OnlineMirror    bool
 
 	// AllowLocalDev — разрешить Host localhost / 127.0.0.1 / ::1 (AUTH_ALLOW_LOCALHOST).
 	AllowLocalDev bool
@@ -40,6 +41,7 @@ func Load() Config {
 	return Config{
 		HTTPAddr:              getenv("HTTP_ADDR", ":8080"),
 		PublicIssuerURL:       trimSlash(getenv("PUBLIC_ISSUER_URL", CanonicalIssuerURL)),
+		OnlineMirror:          getenvBool("REID_MIRRORS_ENABLED", false),
 		AllowLocalDev:         getenvBool("AUTH_ALLOW_LOCALHOST", true),
 		Mail:                  loadMail(),
 		AuthEmailSecret:       getenv("AUTH_EMAIL_SECRET", ""),

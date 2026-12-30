@@ -92,7 +92,7 @@ func handleEmailSend(cfg config.Config, rp *repo.Repo) http.HandlerFunc {
 			return
 		}
 
-		base := strings.TrimRight(strings.TrimSpace(cfg.Mail.PublicWebURL), "/")
+		base := emailBase(cfg, r)
 		if base == "" {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "mail_public_web_url_missing"})
 			return
