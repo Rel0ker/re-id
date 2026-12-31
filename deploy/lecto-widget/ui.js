@@ -62,7 +62,7 @@ function showAccounts(accounts,inline=false){
   try{window.focus()}catch{}
   checkPopup=setInterval(()=>{if(popup?.closed){reset();savedReport('Окно ReID закрыто. При необходимости выберите аккаунт ещё раз.')}},900);
 }
-el('other').onclick=()=>{if(busy&&!ready)return;try{popup?.close()}catch{}reset();savedReport('');el('email').focus()};
+el('other').onclick=()=>{if(busy&&!choosing)return;try{popup?.close()}catch{}reset();savedReport('');el('email').focus()};
 function fail(){
   if(!busy)return;
   try{if(popup?.location.origin===location.origin)popup.close()}catch{}
@@ -105,7 +105,7 @@ function begin(method){
   if(method==='email' && (!captchaReady || (captchaId!==undefined && !window.smartCaptcha.getResponse(captchaId))))return report('Подтвердите проверку SmartCaptcha.');
   popup=window.open('/embed/lecto/confirm?theme='+document.documentElement.dataset.theme,'_blank','popup,width=500,height=680');
   if(!popup){preferred='';return savedReport('Разрешите всплывающее окно ReID или откройте вход отдельно.')}
-  busy=true;pending=method;el('submit').disabled=true;el('sso').disabled=true;savedReport(method==='sso'?'Проверяем сохранённые аккаунты…':'');
+  busy=true;choosing=false;pending=method;el('submit').disabled=true;el('sso').disabled=true;savedReport(method==='sso'?'Проверяем сохранённые аккаунты…':'');
   report('Завершите вход в окне ReID.');
   send({type:'start'});
   const current=popup;

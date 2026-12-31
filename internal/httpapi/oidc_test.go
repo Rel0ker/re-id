@@ -55,7 +55,7 @@ func TestFlow(t *testing.T) {
 	}
 	const issuer = "http://localhost:3000"
 	const redirect = "http://localhost:3001/callback"
-	client := randomToken()
+	client := folioClient
 	secret := randomToken()
 	_, e = pool.Exec(ctx, `INSERT INTO applications(org_id,name,client_id,client_secret_hash,redirect_uris) VALUES ($1,'Demo',$2,$3,ARRAY[$4]::text[])`, org, client, digest(secret), redirect)
 	if e != nil {
@@ -147,6 +147,21 @@ func TestFlow(t *testing.T) {
 	}
 	// Active cookie still points at the first user; selecting the second must issue a code for the second.
 	other := call(path, url.Values{"account": {otherSID.String()}}, 303)
+	indexRequest := httptest.NewRequest("POST", folioPath, nil)
+	indexRequest.Header.Set("Origin", issuer)
+	indexRequest.Header.Set("Sec-Fetch-Site", "same-origin")
+	indexRequest.Header.Set("X-Folio-Widget", "1")
+	for _, c := range other.Result().Cookies() {
+		if c.Name == "__Secure-folio_index" {
+			indexRequest.AddCookie(c)
+		}
+	}
+	indexResponse := httptest.NewRecorder()
+	router.ServeHTTP(indexResponse, indexRequest)
+	var rows []map[string]string
+	if json.Unmarshal(indexResponse.Body.Bytes(), &rows) != nil || len(rows) != 2 || rows[0]["id"] != otherSID.String() || len(rows[0]) != 3 {
+		t.Fatal("expected only display fields for both eligible accounts")
+	}
 	otherURL, _ := url.Parse(other.Header().Get("Location"))
 	var codeUID uuid.UUID
 	if e = pool.QueryRow(ctx, "SELECT user_id FROM oauth_authorization_codes WHERE code=$1", digest(otherURL.Query().Get("code"))).Scan(&codeUID); e != nil || codeUID != otherUser {
