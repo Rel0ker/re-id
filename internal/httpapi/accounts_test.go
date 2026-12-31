@@ -1,6 +1,8 @@
 package httpapi
 
 import (
+	"crypto/rand"
+	"crypto/rsa"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -59,5 +61,35 @@ func TestExplicitAccountSelection(t *testing.T) {
 	}
 	if _, ok := selectedAccount([]savedAccount{a, b}, ""); ok {
 		t.Fatal("implicit selection")
+	}
+}
+
+func TestFolioIndex(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &provider{key: key}
+	w := httptest.NewRecorder()
+	token := strings.Repeat("a", 64)
+	p.saveFolioIndex(w, []string{token})
+	c := w.Result().Cookies()[0]
+	if c.Path != folioPath || !c.Secure || !c.HttpOnly || c.SameSite != http.SameSiteNoneMode || c.Value == "" {
+		t.Fatal("invalid index")
+	}
+	r := httptest.NewRequest("POST", folioPath, nil)
+	c.Value = "bad" + c.Value
+	r.AddCookie(c)
+	w = httptest.NewRecorder()
+	p.folioAccounts(w, r)
+	if w.Code != 403 {
+		t.Fatal("missing widget headers")
+	}
+	r.Header.Set("Sec-Fetch-Site", "same-origin")
+	r.Header.Set("X-Folio-Widget", "1")
+	w = httptest.NewRecorder()
+	p.folioAccounts(w, r)
+	if strings.TrimSpace(w.Body.String()) != "[]" {
+		t.Fatal("invalid index accepted")
 	}
 }
