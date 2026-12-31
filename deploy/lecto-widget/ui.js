@@ -6,6 +6,9 @@ const host=new URLSearchParams(location.search).get('portal')==='folio'
   ? 'https://folio.re-l.ru' : 'https://lecto.clashcloud.dev';
 const el=id=>document.getElementById(id);
 const send=payload=>parent.postMessage({source:'reid-lecto',...payload},host);
+let preferred='', touched=false;
+document.addEventListener('pointerdown',()=>{touched=true});
+document.addEventListener('focusin',()=>{touched=true});
 let mode='password', popup, ready=false, auth, pending, captchaId, busy=false, captchaReady=false, choosing=false, setupTimer, checkPopup;
 const report=message=>{el('info').textContent=message};
 new ResizeObserver(()=>send({type:'height',height:Math.ceil(document.querySelector('main').getBoundingClientRect().height)+6})).observe(document.querySelector('main'));
@@ -40,8 +43,8 @@ async function select(next){
 el('pass').onclick=()=>select('password');
 el('magic').onclick=()=>select('email');
 const savedReport=message=>{el('saved-info').textContent=message;el('saved-info').hidden=!message};
-const reset=()=>{busy=false;choosing=false;clearTimeout(setupTimer);clearInterval(checkPopup);el('submit').disabled=mode==='email' && !captchaReady;el('sso').disabled=false;pending=null;auth=null;ready=false;el('saved').hidden=true;el('credentials').hidden=false;el('account-list').replaceChildren()};
-function showAccounts(accounts){
+const reset=()=>{preferred='';busy=false;choosing=false;clearTimeout(setupTimer);clearInterval(checkPopup);el('submit').disabled=mode==='email' && !captchaReady;el('sso').disabled=false;pending=null;auth=null;ready=false;el('saved').hidden=true;el('credentials').hidden=false;el('account-list').replaceChildren()};
+function showAccounts(accounts,inline=false){
   choosing=true;clearTimeout(setupTimer);
   const buttons=accounts.map(account=>{
     const button=document.createElement('button');button.type='button';button.className='account-option';
@@ -49,15 +52,17 @@ function showAccounts(accounts){
     const content=document.createElement('span'),email=document.createElement('strong'),meta=document.createElement('small');
     email.textContent=account.email;meta.textContent=account.detail;content.append(email,meta);button.append(avatar,content);
     button.onclick=()=>{
+      if(inline){if(!busy){preferred=account.id;begin('sso')}return}
       try{if(!popup.chooseReidAccount(account.id))throw Error();savedReport('Входим в Folio…');button.disabled=true}catch{reset();savedReport('Окно ReID закрыто. Выберите аккаунт ещё раз.')}
     };return button;
   });
   el('account-list').replaceChildren(...buttons);el('saved').hidden=false;el('credentials').hidden=true;
   savedReport('Выберите аккаунт для входа в Folio.');
+  if(inline)return;
   try{window.focus()}catch{}
   checkPopup=setInterval(()=>{if(popup?.closed){reset();savedReport('Окно ReID закрыто. При необходимости выберите аккаунт ещё раз.')}},900);
 }
-el('other').onclick=()=>{try{popup?.close()}catch{}reset();savedReport('');el('email').focus()};
+el('other').onclick=()=>{if(busy&&!ready)return;try{popup?.close()}catch{}reset();savedReport('');el('email').focus()};
 function fail(){
   if(!busy)return;
   try{if(popup?.location.origin===location.origin)popup.close()}catch{}
@@ -74,8 +79,10 @@ async function proceed(){
     if(method==='password'){fields.password=el('password').value;el('password').value=''}
     if(method==='email' && captchaId!==undefined)fields.smart_token=window.smartCaptcha.getResponse(captchaId);
     // Both contexts are ReID. Parent messages never contain credentials.
-    const result=await popup.startReid(auth,method,fields);
+    const result=await popup.startReid(auth,method,fields,preferred);
     const status=result?.status;
+    preferred='';
+    if(status==='selected'){clearTimeout(setupTimer);savedReport('Входим в Folio…');checkPopup=setInterval(()=>{if(popup?.closed)reset()},900);return}
     if(status==='accounts'){showAccounts(result.accounts);return}
     if(status==='empty'){try{popup.close()}catch{}reset();savedReport('Нет сохранённых аккаунтов. Войдите по паролю или ссылке на почту.');return}
     if(status==='sent')report('Проверьте почту и откройте ссылку в этом браузере.');
@@ -97,7 +104,7 @@ function begin(method){
   if(busy)return;
   if(method==='email' && (!captchaReady || (captchaId!==undefined && !window.smartCaptcha.getResponse(captchaId))))return report('Подтвердите проверку SmartCaptcha.');
   popup=window.open('/embed/lecto/confirm?theme='+document.documentElement.dataset.theme,'_blank','popup,width=500,height=680');
-  if(!popup)return report('Разрешите всплывающее окно ReID или откройте вход отдельно.');
+  if(!popup){preferred='';return savedReport('Разрешите всплывающее окно ReID или откройте вход отдельно.')}
   busy=true;pending=method;el('submit').disabled=true;el('sso').disabled=true;savedReport(method==='sso'?'Проверяем сохранённые аккаунты…':'');
   report('Завершите вход в окне ReID.');
   send({type:'start'});
@@ -106,3 +113,13 @@ function begin(method){
 }
 document.querySelector('form').onsubmit=e=>{e.preventDefault();begin(mode)};
 el('sso').onclick=()=>begin('sso');
+async function loadAccounts(){
+  try{
+    const reply=await fetch('/oauth/folio-accounts',{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',headers:{'X-Folio-Widget':'1'}});
+    if(!reply.ok)return;
+    const accounts=await reply.json();
+    if(touched||busy||choosing||el('email').value||el('password').value)return;
+    if(Array.isArray(accounts)&&accounts.length&&accounts.length<=8&&accounts.every(a=>a.id&&a.email))showAccounts(accounts,true);
+  }catch{ /* The manual SSO button also works with third-party cookies disabled. */ }
+}
+loadAccounts();

@@ -10,7 +10,7 @@ const widget=__dirname;
 (async()=>{
  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',headless:true,args:['--host-resolver-rules=MAP id-re.ru 127.0.0.1, MAP lecto.clashcloud.dev 127.0.0.1, MAP id-re.online 127.0.0.1, MAP folio.re-l.ru 127.0.0.1']});
  try {
- for(const mode of (process.argv.length>2?process.argv.slice(2):['saved','empty','password','email','popup'])){
+ for(const mode of (process.argv.length>2?process.argv.slice(2):['inline','other','saved','empty','password','email','popup'])){
   const ctx=await browser.newContext({viewport:{width:mode==='saved'?380:1280,height:840},serviceWorkers:'block'});
   ctx.setDefaultTimeout(10000);let chosen,typed,forced=false;
   await ctx.route('**/*',async r=>{
@@ -24,13 +24,17 @@ const widget=__dirname;
    if(p.startsWith('/embed/lecto/')){
     const name=p.split('/').pop();const file=name==='login'?'index.html':name==='confirm'?'confirm.html':name;
     const csp=name==='confirm'?"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self' https://lecto.clashcloud.dev https://folio.re-l.ru; frame-ancestors 'none'":"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors https://lecto.clashcloud.dev https://folio.re-l.ru";
-    if(mode!=='saved'&&mode!=='popup'&&name==='confirm'){
+    if(mode!=='inline'&&mode!=='saved'&&mode!=='popup'&&name==='confirm'){
       const html=require('fs').readFileSync(path.join(widget,file),'utf8').replace('<script src="/embed/lecto/confirm.js">','<script src="/embed/lecto/test-mock.js"></script><script src="/embed/lecto/confirm.js">');
       return r.fulfill({contentType:'text/html',body:html,headers:{'Content-Security-Policy':csp}});
     }
     if(name==='test-mock.js')return r.fulfill({contentType:'application/javascript',body:`(()=>{const original=window.fetch.bind(window);window.fetch=async (input,opts)=>{const u=new URL(input,location.href);if(u.pathname==='/oauth/authorize'&&(${JSON.stringify(mode)}==='empty'||opts?.method==='POST')){if(opts?.method==='POST'&&opts.body.get('accept')==='add')window.__forced=true;return {ok:true,url:location.origin+'/connect'}}return original(input,opts)}})();`});
     if(name==='ui.js')return r.fulfill({contentType:'application/javascript',body:require('fs').readFileSync(path.join(widget,file),'utf8').replace('}catch{fail()}','}catch(e){console.error("flow",e);fail()}'),headers:{'Content-Security-Policy':csp}});
     return r.fulfill({path:path.join(widget,file),headers:{'Content-Security-Policy':csp}});
+   }
+   if(p==='/oauth/folio-accounts'){
+    assert.equal(req.method(),'POST');assert.equal(req.headers()['x-folio-widget'],'1');
+    return r.fulfill({json:['inline','other'].includes(mode)?[{id:second,email:'second@example.test',detail:'Lecto'}]:[]});
    }
    if(p==='/oauth/authorize'){
     if(req.method()==='POST'){
@@ -53,6 +57,17 @@ const widget=__dirname;
    if(mode==='email')await frame.locator('#magic').click();
    await frame.locator('#email').fill('new@example.test');
    if(mode==='password')await frame.locator('#password').fill('synthetic-password');
+  }
+  if(mode==='inline'||mode==='other'){
+   const account=frame.getByRole('button',{name:/second@example.test/});
+   await account.waitFor();assert.equal(ctx.pages().length,1);
+   if(mode==='other'){
+    await frame.locator('#other').click();assert(await frame.locator('#credentials').isVisible());
+   }else{
+    const launch=ctx.waitForEvent('page');await account.click();const win=await launch;
+    await win.getByText('Authorized').waitFor();assert.equal(chosen,second);
+   }
+   console.log(mode+' OK');await ctx.close();continue;
   }
   const launched=ctx.waitForEvent('page');
   await frame.locator(mode==='password'||mode==='email'?'#submit':'#sso').click();

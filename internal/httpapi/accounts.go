@@ -32,6 +32,7 @@ func accountTokens(r *http.Request, first, exclude string) []string {
 }
 
 func (p *provider) saveAccounts(w http.ResponseWriter, tokens []string) {
+	p.saveFolioIndex(w, tokens)
 	age := accountMaxAge
 	if len(tokens) == 0 {
 		age = -1
@@ -59,9 +60,18 @@ type savedAccount struct {
 // Every candidate is checked against the database, including expiry, verification,
 // organization, application membership and the application's login-method policy.
 func (p *provider) savedAccounts(r *http.Request, org, app uuid.UUID, admin bool, methods map[string]bool) []savedAccount {
+	tokens := accountTokens(r, "", "")
+	hashes := make([]string, len(tokens))
+	for i, token := range tokens {
+		hashes[i] = digest(token)
+	}
+	return p.lookupAccounts(r, org, app, admin, methods, hashes, tokens)
+}
+
+func (p *provider) lookupAccounts(r *http.Request, org, app uuid.UUID, admin bool, methods map[string]bool, hashes, tokens []string) []savedAccount {
 	accounts := []savedAccount{}
 	seen := map[uuid.UUID]bool{}
-	for _, token := range accountTokens(r, "", "") {
+	for i, hash := range hashes {
 		var a savedAccount
 		var method string
 		var privileged bool
@@ -69,7 +79,7 @@ func (p *provider) savedAccounts(r *http.Request, org, app uuid.UUID, admin bool
     EXISTS(SELECT FROM application_memberships WHERE application_id=$3 AND user_id=u.id AND app_role IN ('admin','platform_admin'))
     FROM sessions s JOIN users u ON u.id=s.user_id JOIN organizations o ON o.id=u.org_id
     WHERE s.token_hash=$1 AND s.expires_at>now() AND ($2::uuid='00000000-0000-0000-0000-000000000000' OR u.org_id=$2) AND u.email_verified`,
-			digest(token), org, app).Scan(&a.SID, &a.UID, &a.Email, &a.Org, &a.Expires, &method, &privileged)
+			hash, org, app).Scan(&a.SID, &a.UID, &a.Email, &a.Org, &a.Expires, &method, &privileged)
 		if err != nil || (admin && !privileged) || (len(methods) > 0 && !methods[method]) {
 			continue
 		}
@@ -77,8 +87,10 @@ func (p *provider) savedAccounts(r *http.Request, org, app uuid.UUID, admin bool
 			continue
 		}
 		seen[a.UID] = true
-		a.Token = token
-		a.Active = token == cookie(r, "reid_session")
+		if tokens != nil {
+			a.Token = tokens[i]
+			a.Active = tokens[i] == cookie(r, "reid_session")
+		}
 		accounts = append(accounts, a)
 	}
 	return accounts

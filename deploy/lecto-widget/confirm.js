@@ -40,7 +40,7 @@ async function savedAccounts(auth){
   if(!accounts.length || accounts.length>8 || accounts.some(a=>! /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(a.id) || !a.email || a.email.length>254))throw Error();
   return accounts;
 }
-window.startReid=async function(url,method,fields){
+window.startReid=async function(url,method,fields,preferred){
   if(used || !trustedOpener())throw Error();
   used=true;
   const auth=new URL(url),q=auth.searchParams;
@@ -53,6 +53,7 @@ window.startReid=async function(url,method,fields){
   if(method==='sso'){
     choices=await savedAccounts(auth);
     if(!choices.length){state.textContent='Нет сохранённых аккаунтов. Войдите в Folio.';return {status:'empty'}}
+    if(preferred && choices.some(a=>a.id===preferred) && window.chooseReidAccount(preferred))return {status:'selected'};
     state.textContent='Выберите аккаунт для Folio здесь или на странице входа.';
     document.getElementById('account-list').replaceChildren(...choices.map(accountButton));
     return {status:'accounts',accounts:choices};
